@@ -3,6 +3,7 @@ import { BRAND } from "@/lib/config";
 import { AuthProvider } from "@/lib/auth-context";
 import { CapacitorBridge } from "@/components/CapacitorBridge";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 import "./obsidian-theme.css";
@@ -58,6 +59,7 @@ export default function RootLayout({
       <body className="min-h-screen w-full max-w-[100vw] overflow-x-clip bg-slate-50 text-slate-900 selection:bg-slate-900 selection:text-white">
         <AuthProvider>
           <CapacitorBridge />
+          <NetworkStatusBanner />
           {children}
         </AuthProvider>
         <CookieConsentBanner />

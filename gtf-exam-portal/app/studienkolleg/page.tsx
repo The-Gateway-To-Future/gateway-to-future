@@ -15,25 +15,33 @@ const STK_TRACK_CARDS = [
     key: "m_kurs" as const,
     indexLabel: "TRACK 01 · MEDIZIN & BIOLOGIE",
     badge: "M-KURS · MEDIZIN",
-    metaItems: ["Biologie", "Chemie", "Mathematik & C-Test"],
+    accentTone: "emerald" as const,
+    imageUrl: "/backgrounds/pflege.jpg",
+    metaItems: ["Biologie", "Chemie", "Mathematik", "C-Test"],
   },
   {
     key: "t_kurs" as const,
     indexLabel: "TRACK 02 · TECHNIK & MINT",
     badge: "T-KURS · TECHNIK",
-    metaItems: ["Mathematik", "Physik & Mechanik", "Deutsch C-Test"],
+    accentTone: "sky" as const,
+    imageUrl: HEADER_IMAGES.studienkolleg,
+    metaItems: ["Mathematik", "Physik", "Mechanik", "C-Test"],
   },
   {
     key: "w_kurs" as const,
     indexLabel: "TRACK 03 · WIRTSCHAFT & BWL",
     badge: "W-KURS · WIRTSCHAFT",
-    metaItems: ["VWL & BWL", "Wirtschaftsmathe", "Deutsch C-Test"],
+    accentTone: "amber" as const,
+    imageUrl: "/backgrounds/hub.jpg",
+    metaItems: ["VWL & BWL", "Wirtschaftsmathe", "C-Test"],
   },
   {
     key: "g_kurs" as const,
     indexLabel: "TRACK 04 · GEISTESWISSENSCHAFTEN",
     badge: "G-KURS · HUMANITIES",
-    metaItems: ["Geschichte", "Verfassung (GG)", "Literatur & C-Test"],
+    accentTone: "violet" as const,
+    imageUrl: "/backgrounds/exam.jpg",
+    metaItems: ["Geschichte", "Grundgesetz", "Literatur", "C-Test"],
   },
 ];
 
@@ -116,37 +124,37 @@ export default function StudienkollegPage() {
           ]}
           eyebrow="DIVISION 02 · STUDIENKOLLEG HUB"
           title="Select Your Aufnahmeprüfung Track."
-          subtitle="Structured preparation for German public university foundation colleges across M-, T-, W-, and G-Kurs tracks — textbook formulas, C-Tests, and FSP archives."
+          subtitle="Structured preparation for German public university foundation colleges across M-, T-, W-, and G-Kurs — textbook formulas, C-Tests, and FSP archives."
           theme="studienkolleg"
           backgroundImage={HEADER_IMAGES.studienkolleg}
           backHref="/dashboard"
           backLabel="Hub"
           rightBadge={
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-md">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.08] px-2.5 sm:px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-100 backdrop-blur-md">
               <Ban className="h-3 w-3 text-amber-300 shrink-0" aria-hidden="true" />
-              <span>Prüfungsmodus: Ohne Taschenrechner</span>
+              <span className="hidden sm:inline">Prüfungsmodus: </span>
+              <span>Ohne Taschenrechner</span>
             </span>
           }
         />
 
-        {/* Level 2: 4 Core Studienkolleg Track Cards (Matching Language Academy 1:1) */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-8 py-12 space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+        {/* Level 2: 4 Core Studienkolleg Track Cards — pulled immediately above the fold */}
+        <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-5 pb-10 sm:py-9 space-y-5 sm:space-y-7">
+          <div className="flex items-end justify-between gap-3 border-b border-slate-200/80 pb-3 sm:pb-4">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
                 LEVEL 02 · ACADEMIC TRACK SELECTION
               </p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              <h2 className="gtf-section-title">
                 4 State Studienkolleg Tracks
               </h2>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-700 shadow-2xs">
-              <Ban className="h-3 w-3 text-slate-500 shrink-0" aria-hidden="true" />
-              <span>Prüfungsmodus: Ohne Taschenrechner</span>
+            <span className="hidden sm:inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600 shadow-2xs">
+              TU Berlin · LMU · KIT · RWTH · Leipzig · FU
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             {STK_TRACK_CARDS.map((item) => {
               const meta = LEVEL_META[item.key];
               return (
@@ -158,7 +166,8 @@ export default function StudienkollegPage() {
                   href={`/academy/${item.key}`}
                   ctaLabel={`Open ${meta.label} Subdivisions`}
                   theme="studienkolleg"
-                  imageUrl={HEADER_IMAGES.studienkolleg}
+                  accentTone={item.accentTone}
+                  imageUrl={item.imageUrl}
                   badge={item.badge}
                   metaItems={item.metaItems}
                 />
@@ -168,40 +177,40 @@ export default function StudienkollegPage() {
         </section>
 
         {/* Core Practice Sets, C-Tests & Textbook Formula Reference (CompactTopicList) */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-8 pb-12 space-y-6">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-3.5">
-            <div className="space-y-0.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+        <section className="mx-auto max-w-6xl px-4 sm:px-8 pb-10 sm:pb-12 space-y-5 sm:space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 pb-3.5">
+            <div className="space-y-1">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
                 KERNMODULE · C-TESTS &amp; FACHMATHEMATIK
               </p>
-              <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
+              <h2 className="gtf-section-title">
                 Direct Practice Sets &amp; Formelsammlung
               </h2>
             </div>
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 shadow-2xs">
-              {CORE_STK_PRACTICE_SETS.length} Modules
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600 shadow-2xs">
+              {CORE_STK_PRACTICE_SETS.length} Modules · 6 C-Tests · 18 Math Drills
             </span>
           </div>
 
           <CompactTopicList topics={CORE_STK_PRACTICE_SETS} />
 
           {/* Clean Textbook Formula Preview Bar (KaTeX) */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-700">
+              <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
                 <Sigma className="h-4 w-4 text-indigo-600" />
                 <span>Lehrbuch-Formelsammlung (KaTeX)</span>
               </span>
               <Link
                 href="/academy/t_kurs/02-grammar/stk-workspace"
-                className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 transition"
+                className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 active:scale-[0.98] transition-all duration-150"
               >
                 Alle Formeln öffnen →
               </Link>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1 min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/75 p-4 space-y-1 min-w-0">
+                <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
                   T-Kurs · Energieerhaltung
                 </p>
                 <MathText
@@ -209,8 +218,8 @@ export default function StudienkollegPage() {
                   display
                 />
               </div>
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-1 min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/75 p-4 space-y-1 min-w-0">
+                <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
                   M-Kurs · Henderson-Hasselbalch
                 </p>
                 <MathText

@@ -6,6 +6,7 @@ import { firebaseConfig } from "@/lib/firebase";
 import { verifyAdminRequest } from "@/lib/server/admin-auth";
 import { getFirebaseAdminFirestore } from "@/lib/server/firebase-admin";
 import { getSupabaseServerClient } from "@/lib/supabase";
+import { triageLeadEnquiry, type StudentTriageResult } from "@/lib/triage/student-triage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,10 @@ export interface CohortEnquiry {
   notes?: string | null;
   status: "pending" | "contacted" | "enrolled";
   compliance: string;
+  triage?: Pick<
+    StudentTriageResult,
+    "divisionCode" | "trackId" | "targetCefr" | "priorityTier" | "routingTags"
+  >;
   createdAt: string;
 }
 
@@ -212,6 +217,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const triage = triageLeadEnquiry({
+      course: resolvedTrack,
+      level: body.productSlug ? String(body.productSlug) : undefined,
+      message: resolvedNotes || undefined,
+      source: "portal_enquiry",
+    });
+
     const newEnquiry: CohortEnquiry = {
       id: `enq_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       name: resolvedName.trim(),
@@ -222,6 +234,13 @@ export async function POST(req: NextRequest) {
       notes: resolvedNotes ? resolvedNotes.trim() : null,
       status: "pending",
       compliance: "Jobcenter-safe (no financial transaction)",
+      triage: {
+        divisionCode: triage.divisionCode,
+        trackId: triage.trackId,
+        targetCefr: triage.targetCefr,
+        priorityTier: triage.priorityTier,
+        routingTags: triage.routingTags,
+      },
       createdAt: new Date().toISOString(),
     };
 
@@ -250,7 +269,11 @@ export async function POST(req: NextRequest) {
           track: newEnquiry.track,
           product_slug: newEnquiry.productSlug,
           status: newEnquiry.status,
-          metadata: { compliance: "jobcenter_safe", notes: newEnquiry.notes },
+          metadata: {
+            compliance: "jobcenter_safe",
+            notes: newEnquiry.notes,
+            triage: newEnquiry.triage,
+          },
           created_at: newEnquiry.createdAt,
         });
         if (!error) savedToSupabase = true;
@@ -269,6 +292,7 @@ export async function POST(req: NextRequest) {
             : "local",
         message: "Access request received. Academic advisor will contact you on WhatsApp.",
         enquiry: newEnquiry,
+        triage,
       },
       { headers: corsHeaders },
     );

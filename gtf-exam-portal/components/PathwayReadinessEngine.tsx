@@ -18,9 +18,17 @@ import {
   Briefcase,
 } from "lucide-react";
 import { WebOnly } from "@/components/ReaderAppNotice";
+import { WorkspaceSkeleton } from "@/components/WorkspaceStateCard";
+import EmployerReadinessMatcher from "@/components/EmployerReadinessMatcher";
 import { useAuth } from "@/lib/auth-context";
 import { loadExamState, type StoredExamState } from "@/lib/client-storage";
 import { BRAND } from "@/lib/config";
+import { GUIDED_TRACK_BLUEPRINTS } from "@/lib/content-expansion/guided-tracks";
+import {
+  evaluateCandidateEmployerMatches,
+  inferCefrFromCompletedSteps,
+} from "@/lib/employers/readiness-matching";
+import type { PathwayGuidanceOutput } from "@/lib/ai/skills/pathway-readiness-advisor";
 import {
   getUserProgressWithStatus,
   resolveProgressUid,
@@ -58,12 +66,19 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
   const uid = useMemo(() => resolveProgressUid(user), [user]);
 
   const [progress, setProgress] = useState<UserProgress | null>(null);
+  const [hydrated, setHydrated] = useState(false);
   const [syncedToCloud, setSyncedToCloud] = useState<boolean>(false);
   const [savingMilestone, setSavingMilestone] = useState<string | null>(null);
   const [mistakeRadar, setMistakeRadar] = useState<MistakeRadarSummary | null>(null);
   const [examStates, setExamStates] = useState<
     Partial<Record<"a1" | "a2" | "b1" | "b2", StoredExamState | null>>
   >({});
+
+  // On-demand AI Pathway Readiness Guidance state
+  const [aiGuidance, setAiGuidance] = useState<PathwayGuidanceOutput | null>(null);
+  const [aiGuidanceEngine, setAiGuidanceEngine] = useState<string | null>(null);
+  const [loadingGuidance, setLoadingGuidance] = useState(false);
+  const [guidanceError, setGuidanceError] = useState<string | null>(null);
 
   // Financial Gap Calculator inputs
   const [monthlyStipendEur, setMonthlyStipendEur] = useState<number>(1050);
@@ -72,11 +87,15 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
   useEffect(() => {
     let active = true;
 
-    getUserProgressWithStatus(uid).then((res) => {
-      if (!active) return;
-      setProgress(res.progress);
-      setSyncedToCloud(res.syncedToCloud);
-    });
+    getUserProgressWithStatus(uid)
+      .then((res) => {
+        if (!active) return;
+        setProgress(res.progress);
+        setSyncedToCloud(res.syncedToCloud);
+      })
+      .finally(() => {
+        if (active) setHydrated(true);
+      });
 
     loadMistakeDna(uid).then((res) => {
       if (!active) return;
@@ -149,6 +168,70 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
     [activeTrackId, monthlyStipendEur, currentSavingsEur],
   );
 
+  const inferredCefr = useMemo(
+    () => inferCefrFromCompletedSteps(completedSteps, "A1"),
+    [completedSteps],
+  );
+
+  const guidedBlueprint = GUIDED_TRACK_BLUEPRINTS[activeTrackId];
+
+  const employerOverview = useMemo(
+    () =>
+      evaluateCandidateEmployerMatches({
+        trackId: activeTrackId,
+        currentCefr: inferredCefr,
+        readinessScore: readiness.totalScore,
+        completedDossierMilestones: readiness.pillars.regulatoryDossier.completed,
+        overdueMistakesCount: mistakeRadar?.dueNowCount ?? 0,
+      }),
+    [
+      activeTrackId,
+      inferredCefr,
+      readiness.totalScore,
+      readiness.pillars.regulatoryDossier.completed,
+      mistakeRadar?.dueNowCount,
+    ],
+  );
+
+  const handleFetchPathwayGuidance = async () => {
+    setLoadingGuidance(true);
+    setGuidanceError(null);
+    try {
+      const res = await fetch("/api/ai/pathway-guidance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          trackId: activeTrackId,
+          currentCefr: inferredCefr,
+          readinessScore: readiness.totalScore,
+          completedMilestoneIds: completedSteps,
+          completedMilestoneCount: readiness.pillars.regulatoryDossier.completed,
+          dueMistakesCount: mistakeRadar?.dueNowCount ?? 0,
+          topMistakeCodes: (mistakeRadar?.topWeakSpots || []).map((w) => w.errorKey),
+          eligibleEmployerCount: employerOverview.eligibleCount,
+          totalEmployerCount: employerOverview.totalEmployers,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        guidance?: PathwayGuidanceOutput;
+        skill?: { engine?: string };
+        error?: string;
+      };
+      if (!res.ok || !json.guidance) {
+        throw new Error(json.error || "Unable to refresh pathway guidance right now.");
+      }
+      setAiGuidance(json.guidance);
+      setAiGuidanceEngine(json.skill?.engine || "offline-heuristic");
+    } catch (err) {
+      setGuidanceError(
+        err instanceof Error ? err.message : "Could not reach pathway advisor right now.",
+      );
+    } finally {
+      setLoadingGuidance(false);
+    }
+  };
+
   const handleSelectTrack = async (nextTrack: PathwayTrackId) => {
     const nextSteps = applyTrackSelectionToSteps(completedSteps, nextTrack);
     setProgress((prev) =>
@@ -198,33 +281,35 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
   if (mode === "compact") {
     const topAction = readiness.nextActions[0];
     return (
-      <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-6">
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-start sm:items-center gap-4 min-w-0">
-            <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-slate-900 text-white shadow-xs">
-              <span className="text-lg font-extrabold leading-none">{readiness.totalScore}</span>
-              <span className="text-[9px] font-bold uppercase tracking-widest text-slate-300 mt-0.5">
+      <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-2">
+        <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
+          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
+            <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#060B16] text-white shadow-xs">
+              <span className="text-lg font-bold tracking-[-0.03em] leading-none tabular-nums">
+                {readiness.totalScore}
+              </span>
+              <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-400 mt-0.5">
                 / 100
               </span>
             </div>
             <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-700">
-                  GERMANY PATHWAY READINESS
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
+                  PATHWAY READINESS
                 </span>
-                <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700">
+                <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700">
                   {readiness.track.shortLabel}
                 </span>
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                   {readiness.readinessBand}
                 </span>
               </div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+              <h2 className="text-base sm:text-lg font-bold tracking-[-0.025em] text-slate-900 truncate">
                 {topAction
                   ? `Next Action: ${topAction.title}`
                   : `${readiness.pillars.regulatoryDossier.completed}/${readiness.pillars.regulatoryDossier.total} Visa & Regulatory Milestones Verified`}
               </h2>
-              <p className="text-xs text-slate-600 line-clamp-1">
+              <p className="text-xs text-slate-600 leading-relaxed line-clamp-1">
                 CEFR &amp; Exams: {readiness.pillars.cefrAndExams.score}/40 · Mistake-DNA:{" "}
                 {readiness.pillars.linguisticPrecision.score}/15 · Dossier:{" "}
                 {readiness.pillars.regulatoryDossier.score}/30 · Track:{" "}
@@ -233,11 +318,11 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {topAction && (
               <Link
                 href={topAction.href}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition"
+                className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 active:scale-[0.98] transition-all duration-150"
               >
                 <span>{topAction.ctaLabel}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -245,10 +330,10 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
             )}
             <Link
               href="/pathways"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-100 transition"
+              className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 active:scale-[0.98] transition-all duration-150"
             >
               <Compass className="h-3.5 w-3.5 text-indigo-600" />
-              <span>Open Full Readiness Plan</span>
+              <span>Full Readiness Plan</span>
             </Link>
           </div>
         </div>
@@ -257,6 +342,14 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
   }
 
   /* ══════════════════ FULL ACTION ENGINE MODE (/pathways) ══════════════════ */
+  if (!hydrated) {
+    return (
+      <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-10 pb-4">
+        <WorkspaceSkeleton rows={4} label="Loading Unified Germany Pathway Readiness Engine…" />
+      </section>
+    );
+  }
+
   const completedSet = new Set(completedSteps);
 
   return (
@@ -450,7 +543,7 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
                 </div>
                 <Link
                   href={act.href}
-                  className="inline-flex items-center justify-between rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition"
+                  className="inline-flex min-h-[42px] items-center justify-between rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition"
                 >
                   <span>{act.ctaLabel}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -458,6 +551,119 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
               </div>
             ))}
           </div>
+        </div>
+
+        {/* AI Pathway & Application Readiness Advisor (Skill C — On-Demand, Zero-Hallucination) */}
+        <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/45 p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#0F4C81]">
+                GTF PATHWAY READINESS ADVISOR · ZERO GUESSWORK POLICY
+              </p>
+              <p className="text-xs text-slate-700 mt-0.5">
+                Get a tailored Hinglish &amp; compliance briefing based on your live score (
+                {readiness.totalScore}/100), inferred CEFR ({inferredCefr}), and missing milestones.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={loadingGuidance}
+              onClick={() => void handleFetchPathwayGuidance()}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#0F4C81] px-4 py-2 text-xs font-bold text-white hover:bg-[#0A3358] disabled:opacity-60 transition cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>
+                {loadingGuidance
+                  ? "Analyzing Profile…"
+                  : aiGuidance
+                    ? "Refresh Briefing"
+                    : "Generate Readiness Briefing"}
+              </span>
+            </button>
+          </div>
+
+          {guidanceError && (
+            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+              {guidanceError}
+            </p>
+          )}
+
+          {aiGuidance && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-extrabold text-slate-900">{aiGuidance.headline}</h4>
+                <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                  {aiGuidanceEngine === "gemini" || aiGuidanceEngine === "groq"
+                    ? `AI Advisor (${aiGuidanceEngine})`
+                    : "GTF Rubric Advisor"}
+                </span>
+              </div>
+              <p className="text-xs text-slate-700 leading-relaxed">{aiGuidance.readinessVerdict}</p>
+              <p className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs text-sky-950 leading-relaxed">
+                <strong>Hinglish Mentor Note: </strong>
+                {aiGuidance.hinglishCoachNote}
+              </p>
+              <div className="space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                  Official Verification Checks
+                </p>
+                <ul className="list-disc pl-4 space-y-1 text-xs text-slate-700">
+                  {aiGuidance.complianceChecks.map((chk, idx) => (
+                    <li key={idx}>{chk}</li>
+                  ))}
+                </ul>
+              </div>
+              <p className="text-[11px] text-slate-600 border-t border-slate-100 pt-2">
+                <strong>Advisory Guidance: </strong>
+                {aiGuidance.founderReviewReason}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 1.5 Guided Track Blueprint (4-Stage Content & Dossier Progression) */}
+      <div className="gtf-surface-card rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#0F4C81]">
+              {guidedBlueprint.code} · GUIDED TRACK BLUEPRINT
+            </span>
+            <h3 className="text-lg font-extrabold text-slate-900 mt-0.5">
+              {guidedBlueprint.title}
+            </h3>
+          </div>
+          <span className="text-xs font-semibold text-slate-600">
+            Focus: {guidedBlueprint.typicalPrepFocus}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {guidedBlueprint.stages.map((st) => (
+            <div
+              key={st.stage}
+              className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-1">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#0F4C81] text-[11px] font-extrabold text-white tabular-nums">
+                  {st.stage}
+                </span>
+                <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug pt-1">
+                  {st.title}
+                </h4>
+                <p className="text-[11px] text-slate-600 leading-relaxed">{st.focusArea}</p>
+                <p className="text-[11px] font-semibold text-emerald-800 pt-1">
+                  Gate: {st.targetMetric}
+                </p>
+              </div>
+              <Link
+                href={st.href}
+                className="inline-flex min-h-[38px] items-center justify-between rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-[#0F4C81] hover:bg-slate-50 transition"
+              >
+                <span>{st.ctaLabel}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -559,14 +765,15 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
                 </label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   max={5000}
                   step={25}
                   value={monthlyStipendEur}
                   onChange={(e) => setMonthlyStipendEur(Number(e.target.value) || 0)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:bg-white focus:outline-none"
                 />
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-600">
                   Benchmark: €1,091/mo (§ 16a AufenthG). Public Hospital Nursing TVAöD pays ~€1,490/mo Year 1.
                 </p>
               </div>
@@ -578,12 +785,13 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
               </label>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={50000}
                 step={250}
                 value={currentSavingsEur}
                 onChange={(e) => setCurrentSavingsEur(Number(e.target.value) || 0)}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 tabular-nums focus:border-slate-900 focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -617,21 +825,21 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
           </div>
 
           {/* Founder Mentorship Escalation Card (Honors AGENTS.md Principle #3 & Play Store safety) */}
-          <div className="rounded-3xl border border-slate-200 bg-slate-900 p-5 sm:p-6 text-white space-y-3">
-            <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
+          <div className="rounded-3xl border border-white/[0.08] bg-[#060B16] p-5 sm:p-6 text-white shadow-glass-card space-y-3">
+            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-amber-300">
               BERLIN HQ · DIRECT FOUNDER MENTORSHIP
             </span>
-            <h4 className="text-base font-bold">
+            <h4 className="gtf-display text-base sm:text-lg font-bold tracking-[-0.03em] text-white">
               Need 1-on-1 APS, Anabin, or Hospital Dossier Review?
             </h4>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               Work directly with GTF Founders Ashutosh Sharma (Germany Relocation &amp; Medical Pathway Specialist, Berlin) and Sarbjit Kour (C1/B2 Language Master Coach, Berlin).
             </p>
             <WebOnly
               nativeFallback={
                 <Link
                   href="/about"
-                  className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100 transition"
+                  className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100 active:scale-[0.98] transition-all duration-150"
                 >
                   <span>Contact Berlin Advisory Team ({BRAND.supportEmail})</span>
                 </Link>
@@ -639,7 +847,7 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
             >
               <Link
                 href="/pricing#consultation-booking"
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100 transition"
+                className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100 active:scale-[0.98] transition-all duration-150"
               >
                 <span>Book Founder Strategy Session</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -648,6 +856,15 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
           </div>
         </div>
       </div>
+
+      {/* 3. Readiness-Gated 16-Employer Matching Engine (DIV-05) */}
+      <EmployerReadinessMatcher
+        trackId={activeTrackId}
+        inferredCefr={inferredCefr}
+        readinessScore={readiness.totalScore}
+        completedDossierMilestones={readiness.pillars.regulatoryDossier.completed}
+        overdueMistakesCount={mistakeRadar?.dueNowCount ?? 0}
+      />
     </section>
   );
 }

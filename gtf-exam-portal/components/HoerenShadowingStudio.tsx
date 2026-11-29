@@ -17,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { getHoerenComprehensionGuide } from "@/lib/content-expansion/hoeren-comprehension";
 import { resolveProgressUid } from "@/lib/firebase/progress";
 import {
   buildClozeDictationTurns,
@@ -69,7 +70,10 @@ export function HoerenShadowingStudio({
   const uid = useMemo(() => resolveProgressUid(user), [user]);
 
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [showStrategyGuide, setShowStrategyGuide] = useState(false);
+  const [studioAudioError, setStudioAudioError] = useState(false);
   const [studioTab, setStudioTab] = useState<"shadow" | "dictation">("shadow");
+  const comprehensionGuide = useMemo(() => getHoerenComprehensionGuide(levelHint), [levelHint]);
   const [playbackRate, setPlaybackRate] = useState<number>(1.0);
   const [durationSec, setDurationSec] = useState<number>(0);
   const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
@@ -395,7 +399,14 @@ export function HoerenShadowingStudio({
         src={audioSrc}
         preload="metadata"
         playsInline
-        onLoadedMetadata={(e) => setDurationSec(e.currentTarget.duration || 0)}
+        onLoadedMetadata={(e) => {
+          setStudioAudioError(false);
+          setDurationSec(e.currentTarget.duration || 0);
+        }}
+        onError={() => {
+          setStudioAudioError(true);
+          setIsPlaying(false);
+        }}
         onTimeUpdate={handleTimeUpdate}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
@@ -422,14 +433,80 @@ export function HoerenShadowingStudio({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setCollapsed((prev) => !prev)}
-          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-        >
-          {collapsed ? "Studio öffnen" : "Minimieren"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowStrategyGuide((prev) => !prev)}
+            className={`min-h-[40px] rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+              showStrategyGuide
+                ? "border-[#0F4C81] bg-[#0F4C81] text-white"
+                : "border-indigo-200 bg-indigo-50 text-indigo-900 hover:bg-indigo-100"
+            }`}
+          >
+            {comprehensionGuide.level.toUpperCase()} Signal-Guide
+          </button>
+          <button
+            type="button"
+            onClick={() => setCollapsed((prev) => !prev)}
+            className="min-h-[40px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+          >
+            {collapsed ? "Studio öffnen" : "Minimieren"}
+          </button>
+        </div>
       </div>
+
+      {studioAudioError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">
+            Audio konnte auf dieser Verbindung nicht gepuffert werden.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setStudioAudioError(false);
+              audioRef.current?.load();
+            }}
+            className="rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-800 hover:bg-rose-100 transition cursor-pointer"
+          >
+            Audio neu laden
+          </button>
+        </div>
+      )}
+
+      {showStrategyGuide && (
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/45 p-4 space-y-3 text-xs">
+          <div className="space-y-1">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#0F4C81]">
+              {comprehensionGuide.examFormat}
+            </p>
+            <p className="text-slate-700 leading-relaxed">{comprehensionGuide.playbackRule}</p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {comprehensionGuide.highFrequencySignals.map((sig) => (
+              <span
+                key={sig}
+                className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800"
+              >
+                {sig}
+              </span>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {comprehensionGuide.distractorRules.map((rule) => (
+              <div
+                key={rule.id}
+                className="rounded-xl border border-indigo-100 bg-white p-3 space-y-1"
+              >
+                <p className="font-extrabold text-slate-900">{rule.labelDe}</p>
+                <p className="italic text-slate-700">{rule.exampleTrapDe}</p>
+                <p className="text-[#0F4C81] font-medium leading-relaxed">
+                  {rule.hinglishDecode}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {!collapsed && (
         <>

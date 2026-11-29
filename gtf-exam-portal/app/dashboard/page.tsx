@@ -11,6 +11,7 @@ import {
 import { SubdivisionCard } from "@/components/SubdivisionCard";
 import { MistakeDnaRadarCard } from "@/components/MistakeDnaRadarCard";
 import { PathwayReadinessEngine } from "@/components/PathwayReadinessEngine";
+import { DiagnosticSnapshotFlow } from "@/components/DiagnosticSnapshotFlow";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { useAuth } from "@/lib/auth-context";
 import { BRAND } from "@/lib/config";
@@ -90,29 +91,23 @@ export default function DashboardHubPage() {
           isAuthenticated={isAuthenticated}
         />
 
-        {/* Live 0–100 Germany Pathway Readiness Score & Next Action Banner */}
-        <PathwayReadinessEngine mode="compact" />
-
-        {/* Mistake-DNA Radar & 5-Min Daily Weak-Spot Remediation */}
-        <MistakeDnaRadarCard mode="dashboard" uid={progressUid} />
-
-        {/* Level 1: The 3 Core Divisions */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-8 py-7 sm:py-10 space-y-6 sm:space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+        {/* Level 1: The 3 Core Divisions — Positioned Immediately Above the Fold on Mobile & Desktop */}
+        <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-5 pb-6 sm:pt-8 sm:pb-9 space-y-4 sm:space-y-6">
+          <div className="flex items-end justify-between gap-3 border-b border-slate-200/80 pb-3 sm:pb-4">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
                 01 / CORE DIVISIONS
               </p>
-              <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-slate-900">
+              <h2 className="gtf-section-title">
                 Choose Your Division
               </h2>
             </div>
-            <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-slate-500">
+            <span className="hidden sm:inline-block text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
               One Workspace at a Time
             </span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
             <SubdivisionCard
               indexLabel="01 · LANGUAGE"
               title="German Language Academy"
@@ -120,9 +115,10 @@ export default function DashboardHubPage() {
               href="/academy"
               ctaLabel="Open Academy"
               theme="academy"
+              accentTone="amber"
               imageUrl={HEADER_IMAGES.b1}
               badge="CEFR A1 – B2"
-              metaItems={["4 Levels", "4 Subdivisions Each"]}
+              metaItems={["4 Levels", "122 Säulen", "Goethe / telc"]}
             />
 
             <SubdivisionCard
@@ -132,9 +128,10 @@ export default function DashboardHubPage() {
               href="/studienkolleg"
               ctaLabel="Open Studienkolleg"
               theme="studienkolleg"
+              accentTone="sky"
               imageUrl={HEADER_IMAGES.studienkolleg}
               badge="M · T · W · G-KURS"
-              metaItems={["4 Live Tracks", "Ohne Taschenrechner"]}
+              metaItems={["4 Live Tracks", "C-Test", "Ohne Taschenrechner"]}
             />
 
             <SubdivisionCard
@@ -144,25 +141,35 @@ export default function DashboardHubPage() {
               href="/pflege"
               ctaLabel="Open Pflege Status"
               theme="pflege"
+              accentTone="emerald"
               imageUrl={HEADER_IMAGES.pflege}
-              badge="B2 LIVE · ISBAR PREVIEW"
-              metaItems={["B2 Track Live", "ISBAR Coming Soon"]}
+              badge="B2 LIVE · ISBAR"
+              metaItems={["B2 Track Live", "Anerkennung", "ISBAR Preview"]}
             />
           </div>
         </section>
 
+        {/* Live 0–100 Germany Pathway Readiness Score & Next Action Banner */}
+        <PathwayReadinessEngine mode="compact" />
+
+        {/* Mistake-DNA Radar & 5-Min Daily Weak-Spot Remediation */}
+        <MistakeDnaRadarCard mode="dashboard" uid={progressUid} />
+
+        {/* Diagnostic-First Readiness & Mistake Snapshot */}
+        <DiagnosticSnapshotFlow variant="dashboard" />
+
         {/* Secondary Navigation Cards: Dedicated Plan & Quick Resume */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-8 pb-12 space-y-6">
-          <div className="border-b border-slate-200 pb-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+        <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-7 sm:pt-9 pb-12 space-y-4 sm:space-y-6">
+          <div className="border-b border-slate-200/80 pb-3 sm:pb-4 space-y-1">
+            <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
               02 / DIRECT NAVIGATION
             </p>
-            <h2 className="mt-1 text-xl sm:text-2xl font-light tracking-tight text-slate-900">
+            <h2 className="gtf-section-title">
               Guided Pathways &amp; Active Track
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             <SubdivisionCard
               indexLabel="MY PLAN · ROADMAP"
               title="My Plan & Career Roadmap"
@@ -172,7 +179,7 @@ export default function DashboardHubPage() {
               theme="hub"
               imageUrl={HEADER_IMAGES.hub}
               badge="8 MILESTONES"
-              aspectClassName="min-h-[220px]"
+              aspectClassName="min-h-[210px] sm:min-h-[230px]"
             />
 
             <SubdivisionCard
@@ -182,9 +189,10 @@ export default function DashboardHubPage() {
               href="/academy/b1"
               ctaLabel="Open B1 Folder"
               theme="academy"
+              accentTone="amber"
               imageUrl={HEADER_IMAGES.b1}
               badge="VISA & AUSBILDUNG"
-              aspectClassName="min-h-[220px]"
+              aspectClassName="min-h-[210px] sm:min-h-[230px]"
             />
           </div>
         </section>

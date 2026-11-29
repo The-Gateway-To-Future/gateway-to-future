@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { getEdgeSessionSecret } from "./auth-edge";
+import { dispatchStudentWelcomeAutomation } from "./automation";
 
 export interface LocalAuthStudent {
   id: string;
@@ -188,8 +189,9 @@ export async function getLocalStudent(email: string): Promise<LocalAuthStudent |
 }
 
 /**
- * Asynchronous welcome & lead notification webhook to process.env.N8N_WEBHOOK_URL.
- * Only called server-side once per verified registration.
+ * Asynchronous welcome & lead notification webhook via single deduplicated dispatcher.
+ * Safe to invoke from /api/auth/register or /api/auth/welcome — TTL idempotency prevents
+ * duplicate webhook fires for the same email within 10 minutes.
  */
 export function triggerStudentWelcomeWebhook(params: {
   studentId?: string;
@@ -197,33 +199,16 @@ export function triggerStudentWelcomeWebhook(params: {
   email: string;
   phone: string;
   course: string;
+  source?: "register" | "welcome_api" | "login";
 }): void {
-  const webhookUrl = (process.env.N8N_WEBHOOK_URL || "").trim();
-  if (!webhookUrl) return;
-
-  try {
-    fetch(webhookUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-GTF-Source": "gtf-exam-portal",
-      },
-      body: JSON.stringify({
-        event: "student_registered",
-        studentId: params.studentId || "",
-        fullName: params.name,
-        name: params.name,
-        email: params.email,
-        phone: params.phone,
-        course: params.course || "A1",
-        portal_url: "https://app.gatewaytofuture.com/dashboard",
-        timestamp: new Date().toISOString(),
-      }),
-      signal: AbortSignal.timeout(5000),
-    }).catch((err) => {
-      console.warn("[gtf-webhook] n8n welcome webhook dispatch notice:", err?.message || err);
-    });
-  } catch {
-    // Silently ignore webhook dispatch failures so registration never blocks
-  }
+  void dispatchStudentWelcomeAutomation({
+    studentId: params.studentId,
+    name: params.name,
+    email: params.email,
+    phone: params.phone,
+    course: params.course,
+    source: params.source || "register",
+  }).catch((err) => {
+    console.warn("[gtf-webhook] welcome automation notice:", err?.message || err);
+  });
 }

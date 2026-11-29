@@ -21,6 +21,11 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { BreadcrumbHeader, HEADER_IMAGES } from "@/components/BreadcrumbHeader";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
+import {
+  WorkspaceEmptyState,
+  WorkspaceErrorState,
+  WorkspaceSkeleton,
+} from "@/components/WorkspaceStateCard";
 import { useAuth } from "@/lib/auth-context";
 import { resolveProgressUid } from "@/lib/firebase/progress";
 import {
@@ -90,6 +95,8 @@ function MistakeDnaPageInner() {
   const [records, setRecords] = useState<MistakeDnaRecord[]>([]);
   const [deck, setDeck] = useState<DailyWeaknessCard[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [syncedToCloud, setSyncedToCloud] = useState<boolean | null>(null);
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -109,6 +116,7 @@ function MistakeDnaPageInner() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError(null);
     loadMistakeDna(uid)
       .then(({ records: loadedRecords, syncedFromCloud }) => {
         if (!active) return;
@@ -124,13 +132,19 @@ function MistakeDnaPageInner() {
       })
       .catch(() => {
         if (!active) return;
-        setDeck(buildDailyWeaknessDeck([], 8, Date.now(), focusCode));
+        const fallbackDeck = buildDailyWeaknessDeck([], 8, Date.now(), focusCode);
+        if (fallbackDeck.length > 0) {
+          setDeck(fallbackDeck);
+          setSyncedToCloud(false);
+        } else {
+          setLoadError("Unable to prepare your Mistake-DNA deck right now.");
+        }
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [uid, focusCode]);
+  }, [uid, focusCode, reloadNonce]);
 
   useEffect(() => {
     if (loading || sessionComplete) return;
@@ -202,6 +216,38 @@ function MistakeDnaPageInner() {
       setSelectedOption(null);
     }
   };
+
+  useEffect(() => {
+    if (loading || sessionComplete || !currentCard) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+
+      if (!isAnswered) {
+        const idx = e.key === "1" ? 0 : e.key === "2" ? 1 : e.key === "3" ? 2 : -1;
+        const opt = idx >= 0 ? currentCard.drill.options[idx] : undefined;
+        if (opt) {
+          e.preventDefault();
+          handleSelectOption(opt.id);
+        }
+      } else if (!savingReview) {
+        const keyMap: Record<string, Sm2Quality> = {
+          a: 1,
+          h: 3,
+          g: 4,
+          e: 5,
+        };
+        const q = keyMap[e.key.toLowerCase()];
+        if (q) {
+          e.preventDefault();
+          void handleRateSm2(q);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   const handleStartFreshRound = () => {
     const nextDeck = buildDailyWeaknessDeck(records, 8, Date.now(), null);
@@ -297,9 +343,25 @@ function MistakeDnaPageInner() {
           )}
 
           {loading ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
-              Building your personalized Mistake-DNA remediation deck…
-            </div>
+            <WorkspaceSkeleton
+              rows={3}
+              label="Building your personalized Mistake-DNA remediation deck…"
+            />
+          ) : loadError ? (
+            <WorkspaceErrorState
+              title="Mistake-DNA Deck Unavailable"
+              description={loadError}
+              onRetry={() => setReloadNonce((n) => n + 1)}
+              fallbackHref="/dashboard"
+              fallbackLabel="Return to Dashboard"
+            />
+          ) : deck.length === 0 ? (
+            <WorkspaceEmptyState
+              title="All Mistake-DNA Traps Cleared"
+              description="You have no due weak spots right now. Start a fresh calibration round or jump into a timed Modelltest to capture new precision data."
+              actionLabel="Start Fresh Calibration Round"
+              onAction={handleStartFreshRound}
+            />
           ) : sessionComplete ? (
             /* ── SESSION COMPLETE SUMMARY ── */
             <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-9 shadow-sm space-y-6">
@@ -546,9 +608,14 @@ function MistakeDnaPageInner() {
 
                   {/* SM-2 Confidence & Next-Interval Buttons */}
                   <div className="space-y-2">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">
-                      Rate Recall to Schedule Next SM-2 Review
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-600">
+                        Rate Recall to Schedule Next SM-2 Review
+                      </p>
+                      <span className="hidden sm:inline-block text-[10px] font-mono text-slate-500">
+                        Keys: A (Again) · H (Hard) · G (Good) · E (Easy)
+                      </span>
+                    </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                       {SM2_BUTTONS.map((btn) => {
                         const recommended =
@@ -560,7 +627,7 @@ function MistakeDnaPageInner() {
                             type="button"
                             disabled={savingReview}
                             onClick={() => void handleRateSm2(btn.quality)}
-                            className={`min-h-[54px] rounded-xl border px-3 py-2.5 text-center transition cursor-pointer disabled:opacity-50 ${btn.tone} ${
+                            className={`min-h-[54px] rounded-xl border px-3 py-2.5 text-center transition cursor-pointer disabled:opacity-50 gtf-tap ${btn.tone} ${
                               recommended ? "ring-2 ring-slate-900 ring-offset-1" : ""
                             }`}
                           >
@@ -576,6 +643,12 @@ function MistakeDnaPageInner() {
                   </div>
                 </div>
               )}
+
+              {!isAnswered && (
+                <p className="hidden sm:block text-right text-[10px] font-mono text-slate-500">
+                  Tip: Press 1, 2, or 3 on your keyboard to answer faster
+                </p>
+              )}
             </div>
           ) : null}
         </section>
@@ -590,8 +663,10 @@ export default function MistakeDnaPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500 text-sm">
-          Loading Mistake-DNA Workspace…
+        <div className="min-h-screen bg-slate-50 p-6 sm:p-10">
+          <div className="mx-auto max-w-4xl">
+            <WorkspaceSkeleton rows={3} label="Loading Mistake-DNA Workspace…" />
+          </div>
         </div>
       }
     >

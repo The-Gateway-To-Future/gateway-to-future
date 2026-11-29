@@ -3,6 +3,7 @@ import path from "path";
 import os from "os";
 import { timingSafeEqual } from "crypto";
 import { getAllProducts } from "./catalog";
+import { dispatchPackUnlockAutomation } from "./automation";
 import { getSupabaseServerClient } from "../supabase";
 import type { Level, Product, ProductType } from "../types";
 
@@ -65,46 +66,20 @@ export function verifyAdminRequest(req: Request, bodyPassword?: string): boolean
 }
 
 /**
- * Triggers the outgoing n8n WhatsApp & Master CRM webhook whenever a pack is unlocked
- * via Razorpay, Stripe, /api/webhooks/unlock-pack, or Founder Admin Manual Unlock.
+ * Triggers the outgoing n8n WhatsApp & Master CRM webhook via the single deduplicated
+ * dispatcher whenever a pack is unlocked via Razorpay, Stripe, /api/webhooks/unlock-pack,
+ * or Founder Admin Manual Unlock.
  */
 export async function triggerN8nWhatsAppWebhook(
   payload: N8nNotificationPayload,
-): Promise<{ triggered: boolean; status?: number; error?: string }> {
-  const webhookUrl = (process.env.N8N_WEBHOOK_URL || "").trim();
-  if (!webhookUrl) {
-    return { triggered: false, error: "N8N_WEBHOOK_URL is not configured in .env.local" };
-  }
-
-  try {
-    const res = await fetch(webhookUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-GTF-Source": "gtf-exam-portal",
-      },
-      body: JSON.stringify({
-        student_name: payload.student_name,
-        email: payload.email,
-        whatsapp_phone: payload.whatsapp_phone,
-        product_title: payload.product_title,
-        product_slug: payload.product_slug,
-        access_link: payload.access_link,
-        payment_provider: payload.payment_provider || "gtf-checkout",
-        payment_reference: payload.payment_reference || `GTF-${Date.now()}`,
-        currency: payload.currency || "INR",
-        amount_paid: payload.amount_paid ?? 0,
-        triggered_at: new Date().toISOString(),
-      }),
-      signal: AbortSignal.timeout(6000),
-    });
-    return { triggered: res.ok, status: res.status };
-  } catch (err) {
-    return {
-      triggered: false,
-      error: err instanceof Error ? err.message : "n8n webhook unreachable",
-    };
-  }
+): Promise<{ triggered: boolean; deduplicated?: boolean; status?: number; error?: string }> {
+  const result = await dispatchPackUnlockAutomation(payload);
+  return {
+    triggered: result.dispatched,
+    deduplicated: result.deduplicated,
+    status: result.status,
+    error: result.error,
+  };
 }
 
 export async function readCustomProducts(): Promise<Product[]> {

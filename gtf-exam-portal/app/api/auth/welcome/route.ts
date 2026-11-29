@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireVerifiedSession } from "@/lib/server/auth-session";
-import { triggerStudentWelcomeWebhook } from "@/lib/server/student-auth";
+import { dispatchStudentWelcomeAutomation } from "@/lib/server/automation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/auth/welcome
  * Authenticated endpoint to trigger onboarding welcome automation for the signed-in user only.
+ * Uses the single deduplicated automation dispatcher (no duplicate webhook fires).
  */
 export async function POST(request: NextRequest) {
   const auth = await requireVerifiedSession(request);
@@ -15,37 +16,19 @@ export async function POST(request: NextRequest) {
 
   try {
     const { session } = auth;
-    triggerStudentWelcomeWebhook({
+    const dispatch = await dispatchStudentWelcomeAutomation({
       studentId: session.studentId,
       name: session.name,
       email: session.email,
       phone: session.phone,
       course: session.course,
+      source: "welcome_api",
     });
-
-    const externalWebhookUrl = process.env.GTF_WELCOME_WEBHOOK_URL?.trim();
-    if (externalWebhookUrl) {
-      fetch(externalWebhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          event: "gtf.user.registered",
-          studentId: session.studentId,
-          name: session.name,
-          email: session.email,
-          phone: session.phone,
-          course: session.course,
-          uid: session.uid,
-          source: "gtf-exam-portal",
-          timestamp: new Date().toISOString(),
-        }),
-        signal: AbortSignal.timeout(5000),
-      }).catch(() => {});
-    }
 
     return NextResponse.json({
       ok: true,
-      queued: true,
+      queued: dispatch.dispatched,
+      deduplicated: Boolean(dispatch.deduplicated),
       email: session.email,
     });
   } catch (err) {

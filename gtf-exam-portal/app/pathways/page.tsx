@@ -119,13 +119,13 @@ export default function PathwaysPlanPage() {
         {/* Unified 0–100 Germany Pathway Readiness Score, Dossier Checklist & Sperrkonto Gap Engine */}
         <PathwayReadinessEngine mode="full" />
 
-        <section className="mx-auto max-w-6xl px-4 sm:px-8 py-12 space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+        <section className="mx-auto max-w-6xl px-4 sm:px-8 py-8 sm:py-10 space-y-5 sm:space-y-7">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200/80 pb-4">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
                 ROADMAP MILESTONES
               </p>
-              <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-slate-900">
+              <h2 className="gtf-section-title">
                 6 Sequential Stages to Germany
               </h2>
             </div>
@@ -133,7 +133,7 @@ export default function PathwaysPlanPage() {
               nativeFallback={
                 <Link
                   href="/about"
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-800 shadow-sm hover:border-slate-400 transition"
+                  className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-800 shadow-xs hover:border-slate-400 active:scale-[0.98] transition-all duration-150"
                 >
                   <span>Advisory Team Info</span>
                 </Link>
@@ -141,14 +141,14 @@ export default function PathwaysPlanPage() {
             >
               <Link
                 href="/pricing#consultation-booking"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-800 shadow-sm hover:border-slate-400 transition"
+                className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-800 shadow-xs hover:border-slate-400 active:scale-[0.98] transition-all duration-150"
               >
                 <span>Book Paid Consultation</span>
               </Link>
             </WebOnly>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {(PLAN_STAGES || []).map((stage) => (
               <SubdivisionCard
                 key={stage.indexLabel}

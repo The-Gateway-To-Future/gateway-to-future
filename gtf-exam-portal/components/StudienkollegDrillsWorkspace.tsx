@@ -306,13 +306,13 @@ export function StudienkollegDrillsWorkspace() {
   }, [visibleMathQuestions, mathAnswers]);
 
   return (
-    <section className="mx-auto max-w-6xl px-4 sm:px-8 pb-12 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+    <section className="mx-auto max-w-6xl px-4 sm:px-8 pb-12 space-y-5 sm:space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200/80 pb-4">
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-700">
+          <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
             PRÜFUNGSMODUS · INTERACTIVE STUDIENKOLLEG PROCTOR LAB
           </p>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+          <h2 className="gtf-section-title">
             C-Test Half-Word Trainer &amp; Ohne-Taschenrechner Math Sprint
           </h2>
         </div>
@@ -322,33 +322,33 @@ export function StudienkollegDrillsWorkspace() {
           <button
             type="button"
             onClick={() => setActiveTab("ctest")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold gtf-tap transition-all duration-150 cursor-pointer ${
               activeTab === "ctest"
                 ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                : "text-slate-700 hover:text-slate-950 hover:bg-slate-50"
             }`}
           >
             <FileText className="h-3.5 w-3.5" />
-            <span>C-Test Half-Word Trainer</span>
+            <span>C-Test ({STUDIENKOLLEG_CTESTS.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("math")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold gtf-tap transition-all duration-150 cursor-pointer ${
               activeTab === "math"
                 ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                : "text-slate-700 hover:text-slate-950 hover:bg-slate-50"
             }`}
           >
             <Calculator className="h-3.5 w-3.5" />
-            <span>Ohne-Taschenrechner Sprint</span>
+            <span>Math Sprint ({STUDIENKOLLEG_MATH_SPRINT.length})</span>
           </button>
         </div>
       </div>
 
       {/* ══════════════════ TAB 1: C-TEST HALF-WORD COMPLETION ══════════════════ */}
       {activeTab === "ctest" && (
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 shadow-sm space-y-6">
+        <div className="gtf-surface-card rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 space-y-6">
           {/* Top Bar: University selector + Proctor Timer + Umlaut Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div className="flex flex-wrap gap-1.5">
@@ -359,14 +359,14 @@ export function StudienkollegDrillsWorkspace() {
                     key={ct.id}
                     type="button"
                     onClick={() => setCtestId(ct.id)}
-                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    className={`min-h-[42px] rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                       active
                         ? "border-slate-900 bg-slate-900 text-white"
                         : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
                     {ct.university}{" "}
-                    <span className={active ? "text-slate-300" : "text-slate-400"}>
+                    <span className={active ? "text-slate-300" : "text-slate-500"}>
                       ({ct.trackLabel.split(" ")[0]})
                     </span>
                   </button>
@@ -383,22 +383,44 @@ export function StudienkollegDrillsWorkspace() {
                     setCtestSecondsLeft(activeCTest.recommendedMinutes * 60);
                   }
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                   ctestStrictTimer
                     ? "border-rose-300 bg-rose-50 text-rose-800"
                     : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
                 <Clock className="h-3.5 w-3.5" />
-                <span className="font-mono">{formatTimer(ctestSecondsLeft)}</span>
+                <span className="font-mono tabular-nums">{formatTimer(ctestSecondsLeft)}</span>
                 <span>{ctestStrictTimer ? "· Prüfungs-Timer aktiv" : "· 10-Min Timer starten"}</span>
               </button>
             </div>
           </div>
 
+          {/* Live C-Test Gap Completion Bar */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+              <span>Lücken-Fortschritt</span>
+              <span className="tabular-nums font-bold text-slate-800">
+                {Object.values(ctestInputs).filter((v) => v.trim()).length} / {ctestGaps.length} ausgefüllt
+              </span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#0F4C81] transition-all duration-300"
+                style={{
+                  width: `${Math.round(
+                    (Object.values(ctestInputs).filter((v) => v.trim()).length /
+                      Math.max(1, ctestGaps.length)) *
+                      100,
+                  )}%`,
+                }}
+              />
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-700">
+              <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-800">
                 {activeCTest.university} · {activeCTest.trackLabel} · {ctestGaps.length} Lücken
               </span>
               <h3 className="text-lg sm:text-xl font-bold text-slate-900">
@@ -407,14 +429,15 @@ export function StudienkollegDrillsWorkspace() {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-bold text-slate-500">Umlaute:</span>
+              <span className="text-[11px] font-bold text-slate-600">Umlaute:</span>
               {UMLAUTS.map((u) => (
                 <button
                   key={u}
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => insertUmlautIntoGap(u)}
-                  className="h-8 w-8 rounded-lg border border-slate-200 bg-slate-50 font-mono text-xs font-extrabold text-slate-900 hover:bg-slate-900 hover:text-white transition cursor-pointer"
+                  aria-label={`Umlaut ${u} einfügen`}
+                  className="h-10 w-10 rounded-xl border border-slate-200 bg-slate-50 font-mono text-sm font-extrabold text-slate-900 hover:bg-slate-900 hover:text-white transition cursor-pointer"
                 >
                   {u}
                 </button>
@@ -554,7 +577,7 @@ export function StudienkollegDrillsWorkspace() {
                     setMathTrackFilter(tr);
                     setMathGraded(false);
                   }}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase transition cursor-pointer ${
+                  className={`min-h-[40px] rounded-xl px-3 py-1.5 text-[11px] font-bold uppercase transition cursor-pointer ${
                     mathTrackFilter === tr
                       ? "bg-slate-900 text-white"
                       : "bg-white border border-amber-200 text-slate-700 hover:bg-amber-100"
@@ -569,14 +592,14 @@ export function StudienkollegDrillsWorkspace() {
                   setMathSprintActive((s) => !s);
                   if (!mathSprintActive) setMathSecondsLeft(600);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                   mathSprintActive
                     ? "border-rose-300 bg-rose-600 text-white"
                     : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
                 }`}
               >
                 <Clock className="h-3.5 w-3.5" />
-                <span className="font-mono">{formatTimer(mathSecondsLeft)}</span>
+                <span className="font-mono tabular-nums">{formatTimer(mathSecondsLeft)}</span>
                 <span>{mathSprintActive ? "Sprint läuft" : "10-Min Sprint"}</span>
               </button>
             </div>

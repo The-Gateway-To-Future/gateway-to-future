@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { ExamHeader } from "@/components/ExamHeader";
 import {
+  WorkspaceErrorState,
+  WorkspaceSkeleton,
+} from "@/components/WorkspaceStateCard";
+import {
   loadExamState,
   resetExamSection,
   saveExamState,
@@ -49,6 +53,8 @@ function SchreibenExamPageInner() {
   const [evaluating, setEvaluating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const isExamMode = examMode === "exam";
@@ -56,6 +62,7 @@ function SchreibenExamPageInner() {
   useEffect(() => {
     setActiveTaskIdx(0);
     setLoading(true);
+    setFetchError(null);
     const st = loadExamState(level, undefined, testId);
     setDrafts(st.schreibenDrafts || {});
     setEvaluations(st.schreibenEvaluations || {});
@@ -65,6 +72,7 @@ function SchreibenExamPageInner() {
     );
 
     const cacheKey = `gtf_exam_test_${level}_${testId}`;
+    let hadCache = false;
     // 1. Instant cache check for <100ms load
     try {
       const cached = sessionStorage.getItem(cacheKey);
@@ -73,6 +81,7 @@ function SchreibenExamPageInner() {
         if (parsed?.sections?.schreiben?.tasks?.length) {
           setTest(parsed);
           setLoading(false);
+          hadCache = true;
         }
       }
     } catch {
@@ -89,19 +98,29 @@ function SchreibenExamPageInner() {
           const data = (await res.json()) as { test: ExamTest };
           if (data?.test?.sections?.schreiben?.tasks?.length) {
             setTest(data.test);
+            setFetchError(null);
             try {
               sessionStorage.setItem(cacheKey, JSON.stringify(data.test));
             } catch {}
           }
+        } else if (!hadCache) {
+          setFetchError("Schreibaufgaben konnten nicht geladen werden. Bitte erneut versuchen.");
         }
       } catch (err) {
         console.warn("[gtf] Error loading schreiben test:", err);
+        if (!hadCache) {
+          setFetchError(
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? "Offline — dieser Modelltest wurde noch nicht zwischengespeichert."
+              : "Netzwerkfehler beim Laden von Modul 3 (Schreiben). Bitte erneut versuchen.",
+          );
+        }
       } finally {
         setLoading(false);
       }
     }
     fetchTest();
-  }, [level, testId]);
+  }, [level, testId, reloadNonce]);
 
   const tasks: SchreibenTask[] = test?.sections.schreiben.tasks || [];
   const currentTask: SchreibenTask | undefined = tasks[activeTaskIdx];
@@ -226,15 +245,19 @@ function SchreibenExamPageInner() {
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {loading && !currentTask ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm flex items-center justify-center gap-3">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
-            <span>Lade Prüfungsmodul Schreiben…</span>
-          </div>
+          <WorkspaceSkeleton rows={3} label="Lade Prüfungsmodul Schreiben…" />
         ) : !currentTask ? (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center text-sm text-amber-900 shadow-sm">
-            <p className="font-bold">Keine Schreibaufgaben für dieses Modul verfügbar.</p>
-            <p className="text-xs text-amber-700 mt-1">Bitte wählen Sie einen anderen Prüfungsteil oben aus.</p>
-          </div>
+          <WorkspaceErrorState
+            title="Prüfungsmodul Schreiben nicht verfügbar"
+            description={
+              fetchError ||
+              "Keine Schreibaufgaben für dieses Modul verfügbar. Bitte versuchen Sie es erneut."
+            }
+            isOffline={typeof navigator !== "undefined" && navigator.onLine === false}
+            onRetry={() => setReloadNonce((n) => n + 1)}
+            fallbackHref={`/academy/${level}`}
+            fallbackLabel="Zurück zur Übersicht"
+          />
         ) : (
           <div className="space-y-6">
             {/* Task tabs */}

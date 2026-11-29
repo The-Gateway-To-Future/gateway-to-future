@@ -14,6 +14,10 @@ import {
   Volume2,
 } from "lucide-react";
 import { ExamHeader } from "@/components/ExamHeader";
+import {
+  WorkspaceErrorState,
+  WorkspaceSkeleton,
+} from "@/components/WorkspaceStateCard";
 import { motion } from "framer-motion";
 import {
   loadExamState,
@@ -51,6 +55,8 @@ function SprechenExamPageInner() {
   const [evaluating, setEvaluating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
@@ -61,6 +67,7 @@ function SprechenExamPageInner() {
   useEffect(() => {
     setActiveTeilIdx(0);
     setLoading(true);
+    setFetchError(null);
     const st = loadExamState(level, undefined, testId);
     setEvaluations(st.sprechenEvaluations || {});
     setExamMode(st.examMode || "practice");
@@ -69,6 +76,7 @@ function SprechenExamPageInner() {
     );
 
     const cacheKey = `gtf_exam_test_${level}_${testId}`;
+    let hadCache = false;
     // 1. Instant cache check for <100ms load
     try {
       const cached = sessionStorage.getItem(cacheKey);
@@ -77,6 +85,7 @@ function SprechenExamPageInner() {
         if (parsed?.sections?.sprechen?.teile?.length) {
           setTest(parsed);
           setLoading(false);
+          hadCache = true;
         }
       }
     } catch {
@@ -93,13 +102,23 @@ function SprechenExamPageInner() {
           const data = (await res.json()) as { test: ExamTest };
           if (data?.test?.sections?.sprechen?.teile?.length) {
             setTest(data.test);
+            setFetchError(null);
             try {
               sessionStorage.setItem(cacheKey, JSON.stringify(data.test));
             } catch {}
           }
+        } else if (!hadCache) {
+          setFetchError("Sprechaufgaben konnten nicht geladen werden. Bitte erneut versuchen.");
         }
       } catch (err) {
         console.warn("[gtf] Error loading sprechen test:", err);
+        if (!hadCache) {
+          setFetchError(
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? "Offline — dieser Modelltest wurde noch nicht zwischengespeichert."
+              : "Netzwerkfehler beim Laden von Modul 4 (Sprechen). Bitte erneut versuchen.",
+          );
+        }
       } finally {
         setLoading(false);
       }
@@ -111,8 +130,11 @@ function SprechenExamPageInner() {
       if (examinerAudioRef.current) {
         examinerAudioRef.current.pause();
       }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
     };
-  }, [level, testId]);
+  }, [level, testId, reloadNonce]);
 
   const teile: SprechenTeil[] = test?.sections.sprechen.teile || [];
   const currentTeil: SprechenTeil | undefined = teile[activeTeilIdx];
@@ -132,12 +154,41 @@ function SprechenExamPageInner() {
     setExaminerPlaying(false);
   }, [activeTeilIdx]);
 
-  // iOS/iPadOS-safe MP3 examiner audio handler: plays real MP3 directly via user gesture.
+  // Native browser German SpeechSynthesis fallback when /api/tts returns 503 or offline
+  const speakWithBrowserFallback = (scriptText: string): boolean => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(scriptText);
+      utterance.lang = "de-DE";
+      utterance.rate = 0.92;
+      const voices = window.speechSynthesis.getVoices();
+      const deVoice = voices.find((v) => v.lang.toLowerCase().startsWith("de"));
+      if (deVoice) utterance.voice = deVoice;
+      utterance.onstart = () => {
+        setExaminerPlaying(true);
+        setExaminerPlayedOnce(true);
+      };
+      utterance.onend = () => setExaminerPlaying(false);
+      utterance.onerror = () => setExaminerPlaying(false);
+      window.speechSynthesis.speak(utterance);
+      setErrorMsg(null);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // iOS/iPadOS-safe MP3 examiner audio handler with instant browser de-DE fallback
   const playExaminerPrompt = () => {
     if (!currentTeil) return;
     const mp3Src = currentTeil.examinerAudioToken
       ? `/api/drive/stream-audio?token=${encodeURIComponent(currentTeil.examinerAudioToken)}`
       : `/api/tts?text=${encodeURIComponent(currentTeil.examinerScript)}`;
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false && !currentTeil.examinerAudioToken) {
+      if (speakWithBrowserFallback(currentTeil.examinerScript)) return;
+    }
 
     const el = examinerAudioRef.current;
     if (el) {
@@ -154,9 +205,11 @@ function SprechenExamPageInner() {
       setErrorMsg(null);
       if (playPromise !== undefined) {
         playPromise.catch((err) => {
-          console.warn("[gtf sprechen] Examiner MP3 play error:", err);
-          setExaminerPlaying(false);
-          setErrorMsg("Prüfer-Audio konnte nicht abgespielt werden. Bitte erneut tippen.");
+          console.warn("[gtf sprechen] Examiner MP3 fallback to browser de-DE:", err);
+          if (!speakWithBrowserFallback(currentTeil.examinerScript)) {
+            setExaminerPlaying(false);
+            setErrorMsg("Prüfer-Audio konnte nicht abgespielt werden. Bitte erneut tippen.");
+          }
         });
       }
       return;
@@ -169,16 +222,20 @@ function SprechenExamPageInner() {
     audio.onpause = () => setExaminerPlaying(false);
     audio.onended = () => setExaminerPlaying(false);
     audio.onerror = () => {
-      setExaminerPlaying(false);
-      setErrorMsg("Prüfer-Audio konnte nicht geladen werden.");
+      if (!speakWithBrowserFallback(currentTeil.examinerScript)) {
+        setExaminerPlaying(false);
+        setErrorMsg("Prüfer-Audio konnte nicht geladen werden.");
+      }
     };
     const playPromise = audio.play();
     setErrorMsg(null);
     if (playPromise !== undefined) {
       playPromise.catch((err) => {
         console.warn("[gtf sprechen] Audio play prevented:", err);
-        setExaminerPlaying(false);
-        setErrorMsg("Prüfer-Audio konnte nicht abgespielt werden. Bitte erneut tippen.");
+        if (!speakWithBrowserFallback(currentTeil.examinerScript)) {
+          setExaminerPlaying(false);
+          setErrorMsg("Prüfer-Audio konnte nicht abgespielt werden. Bitte erneut tippen.");
+        }
       });
     }
   };
@@ -318,15 +375,19 @@ function SprechenExamPageInner() {
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {loading && !currentTeil ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm flex items-center justify-center gap-3">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
-            <span>Lade Prüfungsmodul Sprechen…</span>
-          </div>
+          <WorkspaceSkeleton rows={3} label="Lade Prüfungsmodul Sprechen…" />
         ) : !currentTeil ? (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center text-sm text-amber-900 shadow-sm">
-            <p className="font-bold">Keine Sprechaufgaben für dieses Modul verfügbar.</p>
-            <p className="text-xs text-amber-700 mt-1">Bitte wählen Sie einen anderen Prüfungsteil oben aus.</p>
-          </div>
+          <WorkspaceErrorState
+            title="Prüfungsmodul Sprechen nicht verfügbar"
+            description={
+              fetchError ||
+              "Keine Sprechaufgaben für dieses Modul verfügbar. Bitte versuchen Sie es erneut."
+            }
+            isOffline={typeof navigator !== "undefined" && navigator.onLine === false}
+            onRetry={() => setReloadNonce((n) => n + 1)}
+            fallbackHref={`/academy/${level}`}
+            fallbackLabel="Zurück zur Übersicht"
+          />
         ) : (
           <div className="space-y-6">
             {/* Teil 1, 2, 3 selector */}

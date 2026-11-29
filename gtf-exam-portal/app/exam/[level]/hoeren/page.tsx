@@ -20,6 +20,11 @@ import {
 import { ExamHeader } from "@/components/ExamHeader";
 import { HoerenShadowingStudio } from "@/components/HoerenShadowingStudio";
 import {
+  WorkspaceErrorState,
+  WorkspaceSkeleton,
+} from "@/components/WorkspaceStateCard";
+import { getHoerenComprehensionGuide } from "@/lib/content-expansion/hoeren-comprehension";
+import {
   loadExamState,
   resetExamSection,
   saveExamState,
@@ -57,17 +62,22 @@ function HoerenExamPageInner() {
   const [duration, setDuration] = useState(0);
   const [progressPct, setProgressPct] = useState(0);
   const [showTranscript, setShowTranscript] = useState(false);
+  const [showTrapGuide, setShowTrapGuide] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const passCountedRef = useRef<boolean>(false);
 
   const isExamMode = examMode === "exam";
+  const comprehensionGuide = getHoerenComprehensionGuide(level);
 
   useEffect(() => {
     setActiveTeilIdx(0);
     setShowTranscript(false);
     setLoading(true);
+    setFetchError(null);
     const state = loadExamState(level, undefined, testId);
     setAnswers(state.hoerenAnswers || {});
     setExamMode(state.examMode || "practice");
@@ -77,6 +87,7 @@ function HoerenExamPageInner() {
     );
 
     const cacheKey = `gtf_exam_test_${level}_${testId}`;
+    let hadCache = false;
     // 1. Instant cache load for <100ms tab switching
     try {
       const cached = sessionStorage.getItem(cacheKey);
@@ -85,6 +96,7 @@ function HoerenExamPageInner() {
         if (parsed?.sections?.hoeren?.teile?.length) {
           setTest(parsed);
           setLoading(false);
+          hadCache = true;
         }
       }
     } catch {
@@ -101,21 +113,31 @@ function HoerenExamPageInner() {
           const data = (await res.json()) as { test: ExamTest };
           if (data?.test?.sections?.hoeren?.teile?.length) {
             setTest(data.test);
+            setFetchError(null);
             try {
               sessionStorage.setItem(cacheKey, JSON.stringify(data.test));
             } catch {
               // ignore
             }
           }
+        } else if (!hadCache) {
+          setFetchError("Höraufgaben konnten nicht geladen werden. Bitte erneut versuchen.");
         }
       } catch (err) {
         console.warn("[gtf] Error loading hoeren test:", err);
+        if (!hadCache) {
+          setFetchError(
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? "Offline — dieser Hören-Modelltest wurde noch nicht zwischengespeichert."
+              : "Netzwerkfehler beim Laden von Modul 2 (Hören). Bitte erneut versuchen.",
+          );
+        }
       } finally {
         setLoading(false);
       }
     }
     fetchTest();
-  }, [level, testId]);
+  }, [level, testId, reloadNonce]);
 
   const teile: HoerenTeil[] = test?.sections?.hoeren?.teile || [];
   const currentTeil: HoerenTeil | undefined = teile[activeTeilIdx] || teile[0];
@@ -343,15 +365,19 @@ function HoerenExamPageInner() {
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-4 pb-36 sm:px-6 sm:pt-6 sm:pb-32">
         {loading && !currentTeil ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-700 shadow-sm flex items-center justify-center gap-3">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
-            <span>Lade Prüfungsmodul Hören…</span>
-          </div>
+          <WorkspaceSkeleton rows={4} label="Lade Prüfungsmodul Hören…" />
         ) : !currentTeil ? (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-8 text-center text-sm text-amber-900 shadow-sm">
-            <p className="font-bold text-slate-900">Keine Höraufgaben für diesen Prüfungsteil verfügbar.</p>
-            <p className="text-xs text-amber-800 mt-1">Bitte wählen Sie einen anderen Prüfungsteil oben aus.</p>
-          </div>
+          <WorkspaceErrorState
+            title="Prüfungsmodul Hören nicht verfügbar"
+            description={
+              fetchError ||
+              "Keine Höraufgaben für diesen Prüfungsteil verfügbar. Bitte erneut laden oder zurück zur Übersicht."
+            }
+            isOffline={typeof navigator !== "undefined" && navigator.onLine === false}
+            onRetry={() => setReloadNonce((n) => n + 1)}
+            fallbackHref={`/academy/${level}`}
+            fallbackLabel="Zurück zur Übersicht"
+          />
         ) : (
           <div className="space-y-5">
             {/* Clean Horizontal 4-Pill Switcher across Hören Teile */}
@@ -363,7 +389,7 @@ function HoerenExamPageInner() {
                     key={t.id}
                     type="button"
                     onClick={() => setActiveTeilIdx(idx)}
-                    className={`relative z-20 flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all select-none whitespace-nowrap cursor-pointer ${
+                    className={`relative z-20 flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all select-none whitespace-nowrap cursor-pointer ${
                       active
                         ? "bg-slate-900 text-white shadow-sm"
                         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -376,50 +402,86 @@ function HoerenExamPageInner() {
               })}
             </div>
 
-            {/* Instructions card with active Teil Title & Mode-Aware Transcript Control */}
-            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-xs text-slate-700 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-bold text-slate-900">
-                    {currentTeil.title}
+            {/* Instructions card with active Teil Title & Mode-Aware Transcript + Comprehension Guide */}
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-xs text-slate-700 shadow-sm space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-bold text-slate-900">
+                      {currentTeil.title}
+                    </p>
+                    {isExamMode && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          currentPlaysUsed >= currentMaxPlays && !isPlaying
+                            ? "border-rose-300 bg-rose-50 text-rose-700"
+                            : "border-amber-300 bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        <Lock className="h-3 w-3" />
+                        <span>
+                          Wiedergabe {Math.min(currentPlaysUsed, currentMaxPlays)} / {currentMaxPlays}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-medium leading-relaxed text-slate-600">
+                    {currentTeil.instructions}
                   </p>
-                  {isExamMode && (
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                        currentPlaysUsed >= currentMaxPlays && !isPlaying
-                          ? "border-rose-300 bg-rose-50 text-rose-700"
-                          : "border-amber-300 bg-amber-50 text-amber-800"
+                </div>
+                {isExamMode ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-800 shrink-0">
+                    <Lock className="h-3.5 w-3.5" />
+                    <span>Transkript im Prüfungsmodus gesperrt</span>
+                  </span>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowTrapGuide((prev) => !prev)}
+                      className={`relative z-20 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                        showTrapGuide
+                          ? "border-[#0F4C81] bg-[#0F4C81] text-white"
+                          : "border-indigo-200 bg-indigo-50 text-indigo-900 hover:bg-indigo-100"
                       }`}
                     >
-                      <Lock className="h-3 w-3" />
-                      <span>
-                        Wiedergabe {Math.min(currentPlaysUsed, currentMaxPlays)} / {currentMaxPlays}
-                      </span>
-                    </span>
-                  )}
-                </div>
-                <p className="font-medium leading-relaxed text-slate-600">
-                  {currentTeil.instructions}
-                </p>
+                      <span>Hören-Fallen ({comprehensionGuide.level.toUpperCase()})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowTranscript((prev) => !prev)}
+                      className={`relative z-20 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                        showTranscript
+                          ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      }`}
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>Transcript (Hörtext anzeigen)</span>
+                    </button>
+                  </div>
+                )}
               </div>
-              {isExamMode ? (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-800 shrink-0">
-                  <Lock className="h-3.5 w-3.5" />
-                  <span>Transkript im Prüfungsmodus gesperrt</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowTranscript((prev) => !prev)}
-                  className={`relative z-20 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition shrink-0 cursor-pointer ${
-                    showTranscript
-                      ? "border-slate-900 bg-slate-900 text-white shadow-xs"
-                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  <span>Transcript (Hörtext anzeigen)</span>
-                </button>
+
+              {!isExamMode && showTrapGuide && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-2.5 text-xs">
+                  <p className="font-bold text-slate-900">{comprehensionGuide.examFormat}</p>
+                  <p className="text-slate-700 leading-relaxed">{comprehensionGuide.playbackRule}</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {comprehensionGuide.distractorRules.map((rule) => (
+                      <div
+                        key={rule.id}
+                        className="rounded-xl border border-indigo-100 bg-white p-3 space-y-1"
+                      >
+                        <p className="font-extrabold text-slate-900">{rule.labelDe}</p>
+                        <p className="italic text-slate-700">{rule.exampleTrapDe}</p>
+                        <p className="text-[#0F4C81] font-medium leading-relaxed">
+                          {rule.hinglishDecode}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
 
@@ -750,9 +812,24 @@ function HoerenExamPageInner() {
             }}
           />
           {audioError && (
-            <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-semibold text-red-600 flex items-center gap-1.5">
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
-              <span>Error: Audio file could not be loaded or is missing.</span>
+            <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800 flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                <span>
+                  Audio konnte bei langsamer Verbindung nicht geladen werden.
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAudioError(false);
+                  setTriedFallback(false);
+                  audioRef.current?.load();
+                }}
+                className="min-h-[34px] rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-800 hover:bg-rose-100 transition cursor-pointer"
+              >
+                Neu laden
+              </button>
             </div>
           )}
         </div>

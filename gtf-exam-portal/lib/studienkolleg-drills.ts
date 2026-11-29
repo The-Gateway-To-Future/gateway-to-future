@@ -9,6 +9,11 @@
  *    without a calculator, paired with an interactive Schmierzettel scratchpad.
  */
 
+import {
+  STK_EXPANSION_CTESTS,
+  STK_EXPANSION_MATH_SPRINT,
+} from "@/lib/content-expansion/studienkolleg-packs";
+
 export interface CTestGapSegment {
   kind: "gap";
   id: string;
@@ -113,6 +118,7 @@ export const STUDIENKOLLEG_CTESTS: CTestPassage[] = [
     hintHinglish:
       "G-Kurs C-Test mein Passiv ('wird ... garantiert', 'wird durch ... legitimiert') aur Genitiv/Dativ ('des Menschen', 'vom Volke', 'vor politischer Willkür') pakadna key hai!",
   },
+  ...STK_EXPANSION_CTESTS,
 ];
 
 /**
@@ -330,6 +336,7 @@ export const STUDIENKOLLEG_MATH_SPRINT: StkMathSprintQuestion[] = [
     ],
     mentalShortcutHinglish: "M-Kurs Chemie shortcut: strong acid ke liye 10^(-n) ka pH seedha n hota hai → 10^(-3) ⇒ pH = 3!",
   },
+  ...STK_EXPANSION_MATH_SPRINT,
 ];
 
 export function normalizeStkMathAnswer(raw: string): string {

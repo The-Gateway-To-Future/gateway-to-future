@@ -15,6 +15,10 @@ import { ExamHeader } from "@/components/ExamHeader";
 import { MathText } from "@/components/MathText";
 import { MistakeDnaRadarCard } from "@/components/MistakeDnaRadarCard";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
+import {
+  WorkspaceErrorState,
+  WorkspaceSkeleton,
+} from "@/components/WorkspaceStateCard";
 import { useAuth } from "@/lib/auth-context";
 import {
   loadExamState,
@@ -125,21 +129,19 @@ function ExamResultPageInner() {
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {errorMsg ? (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-center text-sm text-amber-900 shadow-sm space-y-3">
-            <p className="font-bold">{errorMsg}</p>
-            <button
-              type="button"
-              onClick={computeScorecard}
-              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer"
-            >
-              Erneut versuchen
-            </button>
-          </div>
+          <WorkspaceErrorState
+            title="Prüfungsergebnis konnte nicht berechnet werden"
+            description={errorMsg}
+            isOffline={typeof navigator !== "undefined" && navigator.onLine === false}
+            onRetry={computeScorecard}
+            fallbackHref={`/exam/${level}/lesen${testQuery}`}
+            fallbackLabel="Zurück zu Lesen"
+          />
         ) : loading || !result ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm flex items-center justify-center gap-3">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
-            <span>Berechne Ihr vollständiges Goethe / telc Prüfungsergebnis…</span>
-          </div>
+          <WorkspaceSkeleton
+            rows={4}
+            label="Berechne Ihr vollständiges Goethe / telc Prüfungsergebnis…"
+          />
         ) : (
           <div className="space-y-6">
             {/* Overall Scorecard Banner + Authentic Modular Pass Gates */}

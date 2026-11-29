@@ -63,19 +63,24 @@ async function synthesizeViaGoogleCloud(text: string): Promise<Buffer> {
   let lastError: unknown;
   for (const voiceName of voiceCandidates) {
     try {
-      const response = await tts.text.synthesize({
-        requestBody: {
-          input: { text },
-          voice: {
-            languageCode: "de-DE",
-            name: voiceName,
+      const response = await Promise.race([
+        tts.text.synthesize({
+          requestBody: {
+            input: { text },
+            voice: {
+              languageCode: "de-DE",
+              name: voiceName,
+            },
+            audioConfig: {
+              audioEncoding: "MP3",
+              speakingRate: 0.92,
+            },
           },
-          audioConfig: {
-            audioEncoding: "MP3",
-            speakingRate: 0.92,
-          },
-        },
-      });
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Google Cloud TTS timeout (5000ms)")), 5000),
+        ),
+      ]);
       const audioContent = response.data.audioContent;
       if (audioContent) {
         return Buffer.from(audioContent, "base64");
@@ -206,58 +211,23 @@ export async function GET(req: Request) {
   }
 
   // 3. Live Google Cloud TTS (de-DE-Neural2-F / de-DE-Journey-F via ADC or SA)
+  // No unofficial scraping fallback — if Cloud TTS is unavailable, fail fast so the
+  // client immediately uses native browser German SpeechSynthesis (de-DE) with zero hang.
   try {
     const mp3Buf = await synthesizeViaGoogleCloud(text);
     setMemoryCache(hash, mp3Buf);
     return buildAudioResponse(mp3Buf, rangeHeader);
   } catch (err) {
-    console.warn("[gtf tts] Google Cloud TTS synthesis fallback to edge engine:", err);
-    try {
-      // Chunk cleanly at word/sentence boundaries (max 600 chars) instead of cutting mid-word at 300 chars
-      const chunks: string[] = [];
-      let remaining = text.slice(0, 600).trim();
-      while (remaining.length > 0 && chunks.length < 4) {
-        if (remaining.length <= 180) {
-          chunks.push(remaining);
-          break;
-        }
-        let splitIdx = remaining.lastIndexOf(". ", 180);
-        if (splitIdx < 60) splitIdx = remaining.lastIndexOf(" ", 180);
-        if (splitIdx < 40) splitIdx = 180;
-        chunks.push(remaining.slice(0, splitIdx + 1).trim());
-        remaining = remaining.slice(splitIdx + 1).trim();
-      }
-
-      const buffers: Buffer[] = [];
-      for (const chunk of chunks) {
-        const edgeUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=de&client=tw-ob`;
-        const edgeRes = await fetch(edgeUrl, {
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            Accept: "*/*",
-          },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (edgeRes.ok) {
-          const arrayBuf = await edgeRes.arrayBuffer();
-          if (arrayBuf.byteLength > 0) {
-            buffers.push(Buffer.from(arrayBuf));
-          }
-        }
-      }
-      if (buffers.length > 0) {
-        const buf = Buffer.concat(buffers);
-        setMemoryCache(hash, buf);
-        return buildAudioResponse(buf, rangeHeader);
-      }
-    } catch (edgeErr) {
-      console.error("[gtf tts] Edge audio synthesis failed:", edgeErr);
-    }
-
+    console.warn("[gtf tts] Google Cloud TTS unavailable, signaling browser fallback:", err);
     return NextResponse.json(
-      { error: "Unable to synthesize German audio at this time." },
-      { status: 503 },
+      {
+        error: "Cloud TTS unavailable — switch to browser German voice synthesis.",
+        fallbackMode: "browser_speech_synthesis",
+      },
+      {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      },
     );
   }
 }

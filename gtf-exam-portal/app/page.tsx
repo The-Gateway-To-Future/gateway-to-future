@@ -3,6 +3,7 @@ import { Navbar } from "@/components/Navbar";
 import { BreadcrumbHeader, HEADER_IMAGES } from "@/components/BreadcrumbHeader";
 import { SubdivisionCard } from "@/components/SubdivisionCard";
 import { CeoPortraitCard } from "@/components/CeoPortraitCard";
+import { DiagnosticSnapshotFlow } from "@/components/DiagnosticSnapshotFlow";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { WebOnly } from "@/components/ReaderAppNotice";
 import { BRAND } from "@/lib/config";
@@ -67,30 +68,33 @@ export default function HomePage() {
             />
 
             <SubdivisionCard
-              indexLabel="02 · UNIVERSITY BRIDGE (EARLY ACCESS)"
+              indexLabel="02 · UNIVERSITY BRIDGE (LIVE)"
               title="Studienkolleg Hub"
-              subtitle="Upcoming Aufnahmeprüfung and Feststellungsprüfung preparation across T, M, W, and G-Kurs tracks. Included when launched (Early Access)."
+              subtitle="Live Aufnahmeprüfung preparation across T, M, W, and G-Kurs tracks with 6 university C-Tests, 18 Ohne-Taschenrechner math drills, and Formelsammlung."
               href="/studienkolleg"
-              ctaLabel="View Early Access"
+              ctaLabel="Open Studienkolleg"
               theme="studienkolleg"
               imageUrl={HEADER_IMAGES.studienkolleg}
-              badge="INCLUDED WHEN LAUNCHED"
-              metaItems={["Early Access", "T · M · W · G", "A1–B2 Focus Now"]}
+              badge="LIVE · 4 TRACKS"
+              metaItems={["6 C-Tests", "18 Math Drills", "T · M · W · G"]}
             />
 
             <SubdivisionCard
-              indexLabel="03 · CLINICAL HEALTHCARE (EARLY ACCESS)"
+              indexLabel="03 · CLINICAL HEALTHCARE"
               title="Fachsprache Pflege & Medizin"
-              subtitle="Upcoming clinical communication, ISBAR shift handover simulator, and B1–B2 Anerkennung modules. Included when launched (Early Access)."
+              subtitle="Start B2 Anerkennung & Fachsprache modules today; full clinical ward ISBAR simulator and hospital cases are rolling out next."
               href="/pflege"
-              ctaLabel="View Early Access"
+              ctaLabel="Open Pflege Hub"
               theme="pflege"
               imageUrl={HEADER_IMAGES.pflege}
-              badge="INCLUDED WHEN LAUNCHED"
-              metaItems={["Early Access", "ISBAR & FSP", "A1–B2 Focus Now"]}
+              badge="B2 LIVE · ISBAR PREVIEW"
+              metaItems={["B2 Track Live", "Anerkennung", "ISBAR Preview"]}
             />
           </div>
         </section>
+
+        {/* Diagnostic-First Entry Flow: Readiness & Mistake Snapshot -> Recommended Next Step */}
+        <DiagnosticSnapshotFlow variant="entry" />
 
         {/* Level 2: Institutional Advisory & About Us */}
         <section className="mx-auto max-w-6xl px-4 sm:px-8 pb-12 sm:pb-16 space-y-6">

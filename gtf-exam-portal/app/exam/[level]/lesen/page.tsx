@@ -16,6 +16,10 @@ import {
 import { ExamHeader } from "@/components/ExamHeader";
 import { MathText } from "@/components/MathText";
 import {
+  WorkspaceErrorState,
+  WorkspaceSkeleton,
+} from "@/components/WorkspaceStateCard";
+import {
   loadExamState,
   resetExamSection,
   saveExamState,
@@ -45,6 +49,8 @@ function LesenExamPageInner() {
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
   const [draggedWordId, setDraggedWordId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const isExamMode = examMode === "exam";
 
@@ -52,6 +58,7 @@ function LesenExamPageInner() {
     setActiveTeilIdx(0);
     setSelectedWordId(null);
     setLoading(true);
+    setFetchError(null);
     const state = loadExamState(level, undefined, testId);
     setAnswers(state.lesenAnswers || {});
     setExamMode(state.examMode || "practice");
@@ -60,6 +67,7 @@ function LesenExamPageInner() {
     );
 
     const cacheKey = `gtf_exam_test_${level}_${testId}`;
+    let hadCache = false;
     // 1. Instant cache check for <100ms load
     try {
       const cached = sessionStorage.getItem(cacheKey);
@@ -68,6 +76,7 @@ function LesenExamPageInner() {
         if (parsed?.sections?.lesen?.teile?.length) {
           setTest(parsed);
           setLoading(false);
+          hadCache = true;
         }
       }
     } catch {
@@ -84,19 +93,29 @@ function LesenExamPageInner() {
           const data = (await res.json()) as { test: ExamTest };
           if (data?.test?.sections?.lesen?.teile?.length) {
             setTest(data.test);
+            setFetchError(null);
             try {
               sessionStorage.setItem(cacheKey, JSON.stringify(data.test));
             } catch {}
           }
+        } else if (!hadCache) {
+          setFetchError("Prüfungsdaten konnten nicht geladen werden. Bitte erneut versuchen.");
         }
       } catch (err) {
         console.warn("[gtf] Error loading lesen test:", err);
+        if (!hadCache) {
+          setFetchError(
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? "Offline — dieser Modelltest wurde auf diesem Gerät noch nicht zwischengespeichert."
+              : "Netzwerkfehler beim Laden von Modul 1 (Lesen). Bitte Verbindung prüfen und erneut versuchen.",
+          );
+        }
       } finally {
         setLoading(false);
       }
     }
     fetchTest();
-  }, [level, testId]);
+  }, [level, testId, reloadNonce]);
 
   const setAnswer = (key: string, value: string) => {
     if (isExamMode && sectionExpired) return;
@@ -228,15 +247,22 @@ function LesenExamPageInner() {
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {loading && !currentTeil ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-700 shadow-sm flex items-center justify-center gap-3">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
-            <span>Lade Prüfungsmodul Lesen &amp; Sprachbausteine…</span>
-          </div>
+          <WorkspaceSkeleton
+            rows={4}
+            label="Lade Prüfungsmodul Lesen & Sprachbausteine…"
+          />
         ) : !currentTeil ? (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-8 text-center text-sm text-amber-900 shadow-sm">
-            <p className="font-bold text-slate-900">Keine Leseaufgaben für dieses Modul verfügbar.</p>
-            <p className="text-xs text-amber-800 mt-1">Bitte wählen Sie einen anderen Prüfungsteil oben aus.</p>
-          </div>
+          <WorkspaceErrorState
+            title="Prüfungsmodul Lesen nicht verfügbar"
+            description={
+              fetchError ||
+              "Keine Leseaufgaben für dieses Modul verfügbar. Bitte versuchen Sie es erneut oder wählen Sie ein anderes Modul."
+            }
+            isOffline={typeof navigator !== "undefined" && navigator.onLine === false}
+            onRetry={() => setReloadNonce((n) => n + 1)}
+            fallbackHref={`/academy/${level}`}
+            fallbackLabel="Zurück zur Übersicht"
+          />
         ) : (
           <div className="space-y-5">
             {/* Sub-navigation across Lesen Teil 1-3 + Sprachbausteine Teil 1-2 */}

@@ -21,6 +21,7 @@ import { FlashcardEngine } from "@/components/FlashcardEngine";
 import { HoerenShadowingStudio } from "@/components/HoerenShadowingStudio";
 import { MathText } from "@/components/MathText";
 import { ReaderAppNotice } from "@/components/ReaderAppNotice";
+import { WorkspaceSkeleton } from "@/components/WorkspaceStateCard";
 import { HOEREN_LAB_SCRIPTS } from "@/lib/hoeren-lab-scripts";
 import { useAuth } from "@/lib/auth-context";
 import { getActiveUserEmail } from "@/lib/client-storage";
@@ -550,17 +551,8 @@ function FocusedWorkbookWorkspaceInner({
 
   if (loading) {
     return (
-      <div
-        key="wb-loading"
-        className="light-study flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 text-center space-y-4 shadow-sm text-slate-900"
-      >
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-900 border-t-transparent" />
-        <div className="text-sm font-semibold text-slate-800">
-          <span key="wb-loading-title">Lade geschütztes GTF Arbeitsheft…</span>
-        </div>
-        <p className="text-xs text-slate-500">
-          <span key="wb-loading-sub">Synchronisiere Lernmaterialien &amp; Audio-Streams</span>
-        </p>
+      <div key="wb-loading" className="light-study">
+        <WorkspaceSkeleton rows={4} label="Lade geschütztes GTF Arbeitsheft…" />
       </div>
     );
   }
