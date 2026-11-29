@@ -8,10 +8,19 @@ import { Navbar } from "@/components/Navbar";
 import { BreadcrumbHeader, resolveHeaderImage } from "@/components/BreadcrumbHeader";
 import { CompactTopicList } from "@/components/CompactTopicRow";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
-import type { RoadmapWorkbookSummary } from "@/components/GuidedRoadmapTimeline";
+import {
+  WorkspaceEmptyState,
+  WorkspaceErrorState,
+  WorkspaceSkeleton,
+} from "@/components/WorkspaceStateCard";
 import { useAuth } from "@/lib/auth-context";
 import { BRAND } from "@/lib/config";
-import { getTopicsForSubdivision } from "@/lib/subdivisions";
+import {
+  getLevelInfo,
+  getModuleStaticMeta,
+  normalizeModuleSlug,
+  type SubdivisionTopicItem,
+} from "@/lib/subdivisions-meta";
 
 export default function AcademySubdivisionTopicIndexPage() {
   const params = useParams<{ level: string; module: string }>();
@@ -19,42 +28,85 @@ export default function AcademySubdivisionTopicIndexPage() {
   const rawModule = decodeURIComponent(params?.module || "01-vocabulary");
 
   const { user } = useAuth();
-  const [workbooks, setWorkbooks] = useState<RoadmapWorkbookSummary[]>([]);
+  const info = useMemo(() => getLevelInfo(rawLevel), [rawLevel]);
+  const moduleSlug = useMemo(() => normalizeModuleSlug(rawModule), [rawModule]);
+  const staticModuleMeta = useMemo(
+    () => getModuleStaticMeta(info, moduleSlug),
+    [info, moduleSlug],
+  );
+
+  const [topics, setTopics] = useState<SubdivisionTopicItem[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
+    setLoaded(false);
+    setLoadError(null);
+
+    const cacheKey = `gtf_curr_mod_v3_${info.levelKey}_${moduleSlug}`;
+    let hadCache = false;
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached) as { topics?: SubdivisionTopicItem[] };
+        if (Array.isArray(parsed.topics) && parsed.topics.length > 0) {
+          setTopics(parsed.topics);
+          setLoaded(true);
+          hadCache = true;
+        }
+      }
+    } catch {
+      // ignore
+    }
+
     let active = true;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 7000);
 
-    fetch("/api/catalog", {
-      credentials: "include",
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
+    fetch(
+      `/api/curriculum/${encodeURIComponent(info.levelKey)}?module=${encodeURIComponent(moduleSlug)}`,
+      {
+        credentials: "include",
+        signal: controller.signal,
+      },
+    )
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then((data) => {
         clearTimeout(timeoutId);
         if (!active) return;
-        if (data && Array.isArray(data.workbooks)) {
-          setWorkbooks(data.workbooks as RoadmapWorkbookSummary[]);
+        if (Array.isArray(data?.topics)) {
+          setTopics(data.topics as SubdivisionTopicItem[]);
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify({ topics: data.topics }));
+          } catch {
+            // ignore
+          }
         }
         setLoaded(true);
       })
       .catch(() => {
         clearTimeout(timeoutId);
-        if (active) setLoaded(true);
+        if (!active) return;
+        if (!hadCache) {
+          setLoadError(
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? "Offline — this module index has not been cached on this device yet."
+              : "Could not load topics for this module right now. Please tap Try Again.",
+          );
+        }
+        setLoaded(true);
       });
+
     return () => {
       active = false;
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [user]);
-
-  const { info, moduleMeta, topics } = useMemo(
-    () => getTopicsForSubdivision(rawLevel, rawModule, workbooks),
-    [rawLevel, rawModule, workbooks],
-  );
+  }, [info.levelKey, moduleSlug, user, reloadNonce]);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
@@ -66,41 +118,60 @@ export default function AcademySubdivisionTopicIndexPage() {
             { label: "Home", href: "/dashboard" },
             { label: info.divisionLabel, href: info.divisionHref },
             { label: info.label, href: `/academy/${info.levelKey}` },
-            { label: moduleMeta.title },
+            { label: staticModuleMeta.title },
           ]}
-          eyebrow={moduleMeta.eyebrow}
-          title={moduleMeta.title}
-          subtitle={moduleMeta.subtitle}
-          theme={moduleMeta.theme}
+          eyebrow={staticModuleMeta.eyebrow}
+          title={staticModuleMeta.title}
+          subtitle={staticModuleMeta.subtitle}
+          theme={staticModuleMeta.theme}
           backgroundImage={resolveHeaderImage(info.levelKey)}
           backHref={`/academy/${info.levelKey}`}
           backLabel={info.label}
           rightBadge={
             info.isStudienkolleg ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-md">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.08] px-2.5 sm:px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-100 backdrop-blur-md">
                 <Ban className="h-3 w-3 text-amber-300 shrink-0" aria-hidden="true" />
-                <span>Prüfungsmodus: Ohne Taschenrechner</span>
+                <span className="hidden sm:inline">Prüfungsmodus: </span>
+                <span>Ohne Taschenrechner</span>
               </span>
             ) : undefined
           }
         />
 
-        <section className="mx-auto max-w-6xl px-4 sm:px-8 py-6 sm:py-9 space-y-4 sm:space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-3">
-            <div className="space-y-0.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+        <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-5 pb-10 sm:py-8 space-y-4 sm:space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 pb-3">
+            <div className="space-y-1">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
                 LEVEL 04 · TOPIC &amp; EXERCISE INDEX
               </p>
-              <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
-                Select One Focused Topic
-              </h2>
+              <h2 className="gtf-section-title">Select One Focused Topic</h2>
             </div>
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 shadow-2xs">
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600 shadow-2xs tabular-nums">
               {loaded ? `${topics.length} Topic${topics.length === 1 ? "" : "s"}` : "Syncing…"}
             </span>
           </div>
 
-          <CompactTopicList topics={topics} />
+          {!loaded ? (
+            <WorkspaceSkeleton rows={4} label={`Loading ${staticModuleMeta.title}…`} />
+          ) : loadError ? (
+            <WorkspaceErrorState
+              title="Module Index Unavailable"
+              description={loadError}
+              isOffline={typeof navigator !== "undefined" && navigator.onLine === false}
+              onRetry={() => setReloadNonce((n) => n + 1)}
+              fallbackHref={`/academy/${info.levelKey}`}
+              fallbackLabel={`Back to ${info.label}`}
+            />
+          ) : topics.length === 0 ? (
+            <WorkspaceEmptyState
+              title="No Topics Published in This Folder Yet"
+              description={`Return to ${info.label} subdivisions to open another active module.`}
+              actionHref={`/academy/${info.levelKey}`}
+              actionLabel={`Back to ${info.label}`}
+            />
+          ) : (
+            <CompactTopicList topics={topics} />
+          )}
         </section>
       </main>
 
@@ -124,7 +195,6 @@ export default function AcademySubdivisionTopicIndexPage() {
       </footer>
 
       <BottomNavigationBar />
-      
     </div>
   );
 }

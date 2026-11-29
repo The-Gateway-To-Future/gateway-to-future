@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { HEADER_IMAGES } from "@/components/BreadcrumbHeader";
@@ -9,10 +10,18 @@ import {
   type ActiveCefrLevel,
 } from "@/components/StudentHubHeroSlider";
 import { SubdivisionCard } from "@/components/SubdivisionCard";
-import { MistakeDnaRadarCard } from "@/components/MistakeDnaRadarCard";
 import { PathwayReadinessEngine } from "@/components/PathwayReadinessEngine";
-import { DiagnosticSnapshotFlow } from "@/components/DiagnosticSnapshotFlow";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
+
+const MistakeDnaRadarCard = dynamic(
+  () => import("@/components/MistakeDnaRadarCard").then((m) => m.MistakeDnaRadarCard),
+  { ssr: false },
+);
+
+const DiagnosticSnapshotFlow = dynamic(
+  () => import("@/components/DiagnosticSnapshotFlow").then((m) => m.DiagnosticSnapshotFlow),
+  { ssr: false },
+);
 import { useAuth } from "@/lib/auth-context";
 import { BRAND } from "@/lib/config";
 import {

@@ -389,7 +389,7 @@ function HoerenExamPageInner() {
                     key={t.id}
                     type="button"
                     onClick={() => setActiveTeilIdx(idx)}
-                    className={`relative z-20 flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all select-none whitespace-nowrap cursor-pointer ${
+                    className={`relative z-20 flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all select-none whitespace-nowrap cursor-pointer ${
                       active
                         ? "bg-slate-900 text-white shadow-sm"
                         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -430,7 +430,7 @@ function HoerenExamPageInner() {
                   </p>
                 </div>
                 {isExamMode ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-800 shrink-0">
+                  <span className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-800 shrink-0">
                     <Lock className="h-3.5 w-3.5" />
                     <span>Transkript im Prüfungsmodus gesperrt</span>
                   </span>
@@ -439,7 +439,7 @@ function HoerenExamPageInner() {
                     <button
                       type="button"
                       onClick={() => setShowTrapGuide((prev) => !prev)}
-                      className={`relative z-20 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                      className={`relative z-20 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
                         showTrapGuide
                           ? "border-[#0F4C81] bg-[#0F4C81] text-white"
                           : "border-indigo-200 bg-indigo-50 text-indigo-900 hover:bg-indigo-100"
@@ -450,7 +450,7 @@ function HoerenExamPageInner() {
                     <button
                       type="button"
                       onClick={() => setShowTranscript((prev) => !prev)}
-                      className={`relative z-20 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                      className={`relative z-20 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                         showTranscript
                           ? "border-slate-900 bg-slate-900 text-white shadow-xs"
                           : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
@@ -826,7 +826,7 @@ function HoerenExamPageInner() {
                   setTriedFallback(false);
                   audioRef.current?.load();
                 }}
-                className="min-h-[34px] rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-800 hover:bg-rose-100 transition cursor-pointer"
+                className="min-h-[44px] rounded-xl border border-rose-300 bg-white px-3.5 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100 transition cursor-pointer"
               >
                 Neu laden
               </button>

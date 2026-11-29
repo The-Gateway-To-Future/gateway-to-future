@@ -151,7 +151,7 @@ export function Navbar({
                   type="button"
                   onClick={() => handleDivisionClick(divId)}
                   title={DIVISION_META[divId].shortTitle}
-                  className={`relative flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold tracking-wide transition-colors select-none ${
+                  className={`relative flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold tracking-wide active:scale-[0.98] transition-all duration-150 select-none ${
                     isSelected
                       ? "!text-white"
                       : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
@@ -242,7 +242,7 @@ export function Navbar({
           {nativeReady && !isNative && (
             <Link
               href="/pricing#consultation-booking"
-              className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 sm:px-3 sm:py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 hover:text-slate-900 hover:border-slate-300 transition shrink-0"
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 sm:px-3 sm:py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 hover:text-slate-900 hover:border-slate-300 transition shrink-0"
               title="Book Paid Consultation — Gateway To Future Mentorship Desk"
             >
               <CalendarCheck2 className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0" />
@@ -261,7 +261,7 @@ export function Navbar({
             >
               <Link
                 href="/profile"
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-1 rounded-lg hover:opacity-85 transition focus:outline-none"
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 rounded-lg hover:opacity-85 transition focus:outline-none"
                 title="Open Profile & Subscription"
               >
                 <div className="flex h-7 w-7 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-slate-900 text-[11px] sm:text-[10px] font-bold text-white shrink-0">
@@ -298,7 +298,7 @@ export function Navbar({
           ) : (
             <Link
               href="/login"
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-slate-800 transition whitespace-nowrap shrink-0 shadow-xs"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-slate-800 transition whitespace-nowrap shrink-0 shadow-xs"
             >
               <User className="h-3.5 w-3.5 text-white" />
               <span>Log In</span>

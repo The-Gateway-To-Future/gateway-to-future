@@ -9,25 +9,58 @@ import { BreadcrumbHeader, resolveHeaderImage } from "@/components/BreadcrumbHea
 import { SubdivisionCard } from "@/components/SubdivisionCard";
 import { CompactTopicList } from "@/components/CompactTopicRow";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
-import type { RoadmapWorkbookSummary } from "@/components/GuidedRoadmapTimeline";
+import { WorkspaceSkeleton } from "@/components/WorkspaceStateCard";
 import { useAuth } from "@/lib/auth-context";
 import { BRAND } from "@/lib/config";
-import { getSubdivisionsForLevel } from "@/lib/subdivisions";
+import {
+  getFallbackSubdivisionsForLevel,
+  getLevelInfo,
+  type SubdivisionFolderItem,
+  type SubdivisionTopicItem,
+} from "@/lib/subdivisions-meta";
 
 export default function AcademyLevelSubdivisionsPage() {
   const params = useParams<{ level: string }>();
   const rawLevel = decodeURIComponent(params?.level || "a1");
 
   const { user } = useAuth();
-  const [workbooks, setWorkbooks] = useState<RoadmapWorkbookSummary[]>([]);
+  const info = useMemo(() => getLevelInfo(rawLevel), [rawLevel]);
+  const [subdivisions, setSubdivisions] = useState<SubdivisionFolderItem[]>(() =>
+    getFallbackSubdivisionsForLevel(rawLevel),
+  );
+  const [dynamicChapters, setDynamicChapters] = useState<SubdivisionTopicItem[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    setSubdivisions(getFallbackSubdivisionsForLevel(rawLevel));
+    setDynamicChapters([]);
+    setLoaded(false);
+
+    const cacheKey = `gtf_curr_lvl_v3_${info.levelKey}`;
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached) as {
+          subdivisions?: SubdivisionFolderItem[];
+          dynamicChapters?: SubdivisionTopicItem[];
+        };
+        if (Array.isArray(parsed.subdivisions) && parsed.subdivisions.length > 0) {
+          setSubdivisions(parsed.subdivisions);
+        }
+        if (Array.isArray(parsed.dynamicChapters)) {
+          setDynamicChapters(parsed.dynamicChapters);
+        }
+        setLoaded(true);
+      }
+    } catch {
+      // ignore cache parse issues
+    }
+
     let active = true;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
 
-    fetch("/api/catalog", {
+    fetch(`/api/curriculum/${encodeURIComponent(info.levelKey)}`, {
       credentials: "include",
       signal: controller.signal,
     })
@@ -35,8 +68,24 @@ export default function AcademyLevelSubdivisionsPage() {
       .then((data) => {
         clearTimeout(timeoutId);
         if (!active) return;
-        if (data && Array.isArray(data.workbooks)) {
-          setWorkbooks(data.workbooks as RoadmapWorkbookSummary[]);
+        if (data?.ok) {
+          if (Array.isArray(data.subdivisions) && data.subdivisions.length > 0) {
+            setSubdivisions(data.subdivisions as SubdivisionFolderItem[]);
+          }
+          if (Array.isArray(data.dynamicChapters)) {
+            setDynamicChapters(data.dynamicChapters as SubdivisionTopicItem[]);
+          }
+          try {
+            sessionStorage.setItem(
+              cacheKey,
+              JSON.stringify({
+                subdivisions: data.subdivisions,
+                dynamicChapters: data.dynamicChapters,
+              }),
+            );
+          } catch {
+            // ignore storage quota
+          }
         }
         setLoaded(true);
       })
@@ -44,17 +93,13 @@ export default function AcademyLevelSubdivisionsPage() {
         clearTimeout(timeoutId);
         if (active) setLoaded(true);
       });
+
     return () => {
       active = false;
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [user]);
-
-  const { info, subdivisions, dynamicChapters } = useMemo(
-    () => getSubdivisionsForLevel(rawLevel, workbooks),
-    [rawLevel, workbooks],
-  );
+  }, [rawLevel, info.levelKey, user]);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
@@ -76,31 +121,30 @@ export default function AcademyLevelSubdivisionsPage() {
           backLabel={info.divisionLabel}
           rightBadge={
             info.isStudienkolleg ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-md">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.08] px-2.5 sm:px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-100 backdrop-blur-md">
                 <Ban className="h-3 w-3 text-amber-300 shrink-0" aria-hidden="true" />
-                <span>Prüfungsmodus: Ohne Taschenrechner</span>
+                <span className="hidden sm:inline">Prüfungsmodus: </span>
+                <span>Ohne Taschenrechner</span>
               </span>
             ) : undefined
           }
         />
 
         {/* Core 4 Subdivision Folders */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-8 py-12 space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+        <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-5 pb-10 sm:py-9 space-y-5 sm:space-y-7">
+          <div className="flex items-end justify-between gap-3 border-b border-slate-200/80 pb-3 sm:pb-4">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
                 01 / CORE MODULE FOLDERS
               </p>
-              <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-slate-900">
-                {info.label} Subdivision Index
-              </h2>
+              <h2 className="gtf-section-title">{info.label} Subdivision Index</h2>
             </div>
-            <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-slate-500">
+            <span className="hidden sm:inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600 shadow-2xs">
               4 Core Pillars
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             {(Array.isArray(subdivisions) ? subdivisions : []).map((sub) => (
               <SubdivisionCard
                 key={sub.slug}
@@ -120,26 +164,22 @@ export default function AcademyLevelSubdivisionsPage() {
 
         {/* Dynamic Textbook Chapters & Factory Dossiers */}
         <section className="mx-auto max-w-6xl px-4 sm:px-8 pb-12 space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-3.5">
-            <div className="space-y-0.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 pb-3.5">
+            <div className="space-y-1">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
                 02 / DIGITAL TEXTBOOK ARCHIVE
               </p>
-              <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
-                {info.label} Chapters &amp; Factory Dossiers
-              </h2>
+              <h2 className="gtf-section-title">{info.label} Chapters &amp; Factory Dossiers</h2>
             </div>
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 shadow-2xs">
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600 shadow-2xs">
               {loaded ? `${dynamicChapters.length} Available` : "Syncing Catalog…"}
             </span>
           </div>
 
           {!loaded ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-xs">
-              Loading dynamic textbook chapters for {info.label}…
-            </div>
+            <WorkspaceSkeleton rows={2} label={`Loading ${info.label} textbook chapters…`} />
           ) : dynamicChapters.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-xs">
+            <div className="rounded-3xl border border-slate-200/90 bg-white p-6 text-sm text-slate-600 shadow-xs">
               All {info.label} interactive tools are organized inside the 4 subdivision folders above.
             </div>
           ) : (
@@ -168,7 +208,6 @@ export default function AcademyLevelSubdivisionsPage() {
       </footer>
 
       <BottomNavigationBar />
-      
     </div>
   );
 }

@@ -47,6 +47,7 @@ import {
   CEFR_LEVEL_FLASHCARD_POOLS,
   GRAMMAR_PILLAR_FLASHCARD_DECKS,
 } from "@/lib/flashcard-decks-data";
+import { HOEREN_LAB_SCRIPTS } from "@/lib/hoeren-lab-scripts";
 
 const RUNTIME_ROOT = Reflect.apply(process.cwd, process, []) as string;
 const LOCAL_STORE_DIR = path.join(RUNTIME_ROOT, ".local-store");
@@ -1104,6 +1105,8 @@ export async function getWorkbookForClient(
     pdfToken,
     viewerEmail: email,
     audioUrl: resolvedAudioUrl,
+    audioAnnouncement:
+      resolvedAudioUrl && isHoeren ? HOEREN_LAB_SCRIPTS[wb.id]?.announcement : undefined,
     hoerenTranscript: resolvedAudioUrl && isHoeren ? wb.hoerenTranscript : undefined,
     skill: isGrammar ? "grammar" : wb.skill || (isHoeren ? "hoeren" : undefined),
     grammarNotes: isGrammar ? wb.grammarNotes : undefined,

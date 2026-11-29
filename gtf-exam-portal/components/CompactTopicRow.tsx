@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   FileText,
   GraduationCap,
   Headphones,
@@ -13,7 +14,7 @@ import {
   Sigma,
   Stethoscope,
 } from "lucide-react";
-import type { SubdivisionTopicItem } from "@/lib/subdivisions";
+import type { SubdivisionTopicItem } from "@/lib/subdivisions-meta";
 
 export interface CompactTopicRowProps {
   topic: SubdivisionTopicItem;
@@ -86,8 +87,8 @@ function derivePrimaryPill(topic: SubdivisionTopicItem, isCompleted?: boolean): 
   }
 
   const badgeUpper = (topic.badge || "").toUpperCase();
-  if (badgeUpper.includes("COMING SOON")) {
-    return { label: "Bald", tone: "slate" };
+  if (topic.comingSoon || badgeUpper.includes("COMING SOON")) {
+    return { label: "Coming Soon", tone: "amber" };
   }
 
   const audio = hasAudioSignal(topic);
@@ -227,6 +228,9 @@ export function CompactTopicRow({ topic, index, isCompleted = false }: CompactTo
       ? topic.href
       : "/academy";
 
+  const isComingSoon =
+    Boolean(topic.comingSoon) || (topic.badge || "").toUpperCase().includes("COMING SOON");
+
   const idxNum = extractIndexNumber(topic.indexLabel || "");
   const isSimulator =
     topic.kind === "exam-simulator" && !idxNum;
@@ -234,11 +238,43 @@ export function CompactTopicRow({ topic, index, isCompleted = false }: CompactTo
   const pill = derivePrimaryPill(topic, isCompleted);
   const badgeClasses = getBadgeToneClasses(topic, isCompleted);
 
+  if (isComingSoon) {
+    return (
+      <div
+        aria-disabled="true"
+        className="relative z-10 flex items-center gap-3 px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50/75 text-slate-500 cursor-not-allowed select-none"
+        title={topic.comingSoonReason || "Coming Soon — dieses Modul wird derzeit vorbereitet."}
+      >
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-200/80 bg-amber-50/80 text-amber-700">
+          <Clock className="h-4 w-4" aria-hidden="true" />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h3 className="truncate text-[13.5px] sm:text-sm font-semibold tracking-tight text-slate-600 leading-snug">
+              {topic.title}
+            </h3>
+          </div>
+          <p className="mt-0.5 truncate text-[11.5px] sm:text-xs text-slate-400 leading-snug">
+            {topic.comingSoonReason || topic.subtitle}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] sm:text-[11px] font-semibold tracking-tight text-amber-800">
+            <Clock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+            <span>Coming Soon</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <Link
       href={safeHref}
       prefetch={true}
-      className="group relative z-20 flex items-center gap-3 px-3 sm:px-4 py-2.5 sm:py-3 transition-colors duration-150 hover:bg-slate-50 active:bg-slate-100/90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
+      className="group relative z-20 flex items-center gap-3 px-3.5 sm:px-5 py-3 sm:py-3.5 transition-all duration-150 hover:bg-slate-50/90 active:bg-slate-100/90 active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
     >
       {/* Left: Compact Lab Number or Semantic Icon Badge */}
       <div
@@ -311,7 +347,7 @@ export function CompactTopicList({ topics, completedIds }: CompactTopicListProps
   const safeTopics = Array.isArray(topics) ? topics : [];
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs divide-y divide-slate-100">
+    <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xs divide-y divide-slate-100">
       {safeTopics.map((topic, index) => (
         <CompactTopicRow
           key={topic.id}

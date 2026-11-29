@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireVerifiedSession } from "@/lib/server/auth-session";
 import { checkRateLimit, rateLimitExceededResponse } from "@/lib/server/rate-limit";
+import {
+  readBoundedJsonObject,
+  sanitizePromptInput,
+  sanitizeUntrustedText,
+} from "@/lib/server/safe-json";
 import { invokeStructuredJsonSkill } from "@/lib/ai/skills/provider";
 import {
   PATHWAY_READINESS_SKILL,
@@ -9,6 +14,7 @@ import {
   normalizePathwayGuidanceAiResult,
   type PathwayGuidanceInput,
 } from "@/lib/ai/skills/pathway-readiness-advisor";
+import { isMistakeCode } from "@/lib/mistake-dna/taxonomy";
 import { PATHWAY_TRACKS, type PathwayTrackId } from "@/lib/pathway-readiness";
 
 export const runtime = "nodejs";
@@ -19,34 +25,44 @@ function isTrackId(v: unknown): v is PathwayTrackId {
 }
 
 function normalizeCefrInput(v: unknown): PathwayGuidanceInput["currentCefr"] {
-  const upper = String(v || "A1").toUpperCase();
+  const upper = typeof v === "string" ? v.trim().toUpperCase() : "A1";
   if (upper === "A0" || upper === "A1" || upper === "A2" || upper === "B1" || upper === "B2") {
     return upper;
   }
   return "A1";
 }
 
+function clampInt(v: unknown, min: number, max: number, fallback: number): number {
+  const num = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(num)));
+}
+
 export async function POST(req: Request) {
   const auth = await requireVerifiedSession(req);
   if (auth.response) return auth.response;
 
-  try {
-    const rl = checkRateLimit(`ai-pathway:${auth.session.uid}`, {
-      limit: 24,
-      windowMs: 60 * 60 * 1000,
-    });
-    if (!rl.allowed) return rateLimitExceededResponse(rl.resetAt);
+  const rl = checkRateLimit(`ai-pathway:${auth.session.uid}`, {
+    limit: 24,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!rl.allowed) return rateLimitExceededResponse(rl.resetAt);
 
-    const body = (await req.json()) as Record<string, unknown>;
+  const parsed = await readBoundedJsonObject(req, 16_384);
+  if (parsed.response) return parsed.response;
+  const body = parsed.data;
+
+  try {
     const trackId: PathwayTrackId = isTrackId(body.trackId) ? body.trackId : "studienkolleg_uni";
     const track = PATHWAY_TRACKS[trackId];
     const currentCefr = normalizeCefrInput(body.currentCefr);
-    const readinessScore = Math.max(
-      0,
-      Math.min(100, Math.round(Number(body.readinessScore) || 0)),
-    );
+    const readinessScore = clampInt(body.readinessScore, 0, 100, 0);
+
     const completedMilestoneIds = Array.isArray(body.completedMilestoneIds)
-      ? body.completedMilestoneIds.map(String)
+      ? body.completedMilestoneIds
+          .slice(0, 32)
+          .map((item) => sanitizeUntrustedText(item, 64))
+          .filter(Boolean)
       : [];
     const completedSet = new Set(completedMilestoneIds);
     const missingMilestones = track.milestones
@@ -59,15 +75,21 @@ export async function POST(req: Request) {
         actionLabel: m.actionLabel,
       }));
 
-    const completedMilestoneCount = Math.max(
+    const completedMilestoneCount = clampInt(
+      body.completedMilestoneCount,
       0,
-      Math.min(
-        track.milestones.length,
-        typeof body.completedMilestoneCount === "number"
-          ? Math.round(body.completedMilestoneCount)
-          : track.milestones.length - missingMilestones.length,
-      ),
+      track.milestones.length,
+      track.milestones.length - missingMilestones.length,
     );
+
+    const topMistakeCodes = Array.isArray(body.topMistakeCodes)
+      ? body.topMistakeCodes
+          .slice(0, 10)
+          .filter(isMistakeCode)
+          .slice(0, 5)
+      : [];
+
+    const sanitizedNote = sanitizePromptInput(body.studentNote, 280);
 
     const input: PathwayGuidanceInput = {
       trackId,
@@ -76,17 +98,14 @@ export async function POST(req: Request) {
       completedMilestoneCount,
       totalMilestoneCount: track.milestones.length,
       missingMilestones,
-      dueMistakesCount: Math.max(0, Math.min(50, Math.round(Number(body.dueMistakesCount) || 0))),
-      topMistakeCodes: Array.isArray(body.topMistakeCodes)
-        ? body.topMistakeCodes.map(String).slice(0, 5)
-        : [],
+      dueMistakesCount: clampInt(body.dueMistakesCount, 0, 50, 0),
+      topMistakeCodes,
       eligibleEmployerCount:
-        typeof body.eligibleEmployerCount === "number"
-          ? Math.max(0, Math.min(16, Math.round(body.eligibleEmployerCount)))
+        body.eligibleEmployerCount !== undefined
+          ? clampInt(body.eligibleEmployerCount, 0, 16, 0)
           : undefined,
-      totalEmployerCount:
-        typeof body.totalEmployerCount === "number" ? Math.round(body.totalEmployerCount) : 16,
-      studentNote: typeof body.studentNote === "string" ? body.studentNote.slice(0, 280) : undefined,
+      totalEmployerCount: clampInt(body.totalEmployerCount, 1, 16, 16),
+      studentNote: sanitizedNote || undefined,
     };
 
     const allowLiveAi = Boolean(auth.session) && body.preferAi !== false;
@@ -127,9 +146,9 @@ export async function POST(req: Request) {
         latencyMs: 0,
       },
     });
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Pathway guidance failed." },
+      { ok: false, error: "Pathway guidance evaluation failed." },
       { status: 500 },
     );
   }

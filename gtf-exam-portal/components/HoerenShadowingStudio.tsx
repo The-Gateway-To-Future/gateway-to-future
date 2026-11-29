@@ -14,6 +14,7 @@ import {
   Sparkles,
   Square,
   Volume2,
+  WifiOff,
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
@@ -72,6 +73,8 @@ export function HoerenShadowingStudio({
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [showStrategyGuide, setShowStrategyGuide] = useState(false);
   const [studioAudioError, setStudioAudioError] = useState(false);
+  const [isBufferingAudio, setIsBufferingAudio] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
   const [studioTab, setStudioTab] = useState<"shadow" | "dictation">("shadow");
   const comprehensionGuide = useMemo(() => getHoerenComprehensionGuide(levelHint), [levelHint]);
   const [playbackRate, setPlaybackRate] = useState<number>(1.0);
@@ -101,9 +104,23 @@ export function HoerenShadowingStudio({
   const speechRecRef = useRef<{ stop: () => void } | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncOnline = () => setIsOffline(!navigator.onLine);
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, []);
+
+  const safeTurns = useMemo(() => (Array.isArray(turns) ? turns : []), [turns]);
+
   const turnWindows = useMemo(
-    () => estimateTurnTimings(turns, durationSec, announcement),
-    [turns, durationSec, announcement],
+    () => estimateTurnTimings(safeTurns, durationSec, announcement),
+    [safeTurns, durationSec, announcement],
   );
 
   const syncedTurnIdx = useMemo(
@@ -111,15 +128,15 @@ export function HoerenShadowingStudio({
     [turnWindows, currentTimeSec],
   );
 
-  const activeTurn = turns[selectedTurnIdx] || turns[0];
+  const activeTurn = safeTurns[selectedTurnIdx] || safeTurns[0];
   const activePhoneticFocus = useMemo(
     () => (activeTurn ? detectPhoneticFocusPoints(activeTurn.text) : []),
     [activeTurn],
   );
 
   const clozeTurns = useMemo(
-    () => buildClozeDictationTurns(turns, clozeDifficulty),
-    [turns, clozeDifficulty],
+    () => buildClozeDictationTurns(safeTurns, clozeDifficulty),
+    [safeTurns, clozeDifficulty],
   );
 
   const allClozeBlanks = useMemo(() => {
@@ -139,6 +156,8 @@ export function HoerenShadowingStudio({
     setSelectedTurnIdx(0);
     setLoopTurn(false);
     setIsPlaying(false);
+    setIsBufferingAudio(false);
+    setStudioAudioError(false);
     setCurrentTimeSec(0);
     setDurationSec(0);
     setClozeInputs({});
@@ -217,7 +236,6 @@ export function HoerenShadowingStudio({
     }
 
     try {
-      // Pause source audio so mic captures student voice cleanly
       audioRef.current?.pause();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       chunksRef.current = [];
@@ -237,7 +255,6 @@ export function HoerenShadowingStudio({
         });
       };
 
-      // Optional Web Speech live caption assist (Chrome / Android WebView)
       const w = window as unknown as {
         SpeechRecognition?: new () => {
           lang: string;
@@ -328,8 +345,12 @@ export function HoerenShadowingStudio({
 
       setShadowResult(data);
 
-      // Feed Mistake-DNA if phonetic/listening errors occurred
-      if (uid && uid !== "gtf-guest-candidate" && Array.isArray(data.mistakeCodes) && data.mistakeCodes.length > 0) {
+      if (
+        uid &&
+        uid !== "gtf-guest-candidate" &&
+        Array.isArray(data.mistakeCodes) &&
+        data.mistakeCodes.length > 0
+      ) {
         void recordMistakeOccurrences(
           uid,
           data.mistakeCodes.map((code) => ({
@@ -342,7 +363,11 @@ export function HoerenShadowingStudio({
         );
       }
     } catch {
-      setShadowError("Netzwerkfehler bei der Aussprache-Analyse. Bitte Verbindung prüfen.");
+      setShadowError(
+        isOffline
+          ? "Offline-Modus aktiv: Bitte Internetverbindung wiederherstellen, um die KI-Ausspracheprüfung zu starten."
+          : "Netzwerkfehler bei der Aussprache-Analyse. Bitte Verbindung prüfen.",
+      );
     } finally {
       setEvaluatingShadow(false);
     }
@@ -369,7 +394,7 @@ export function HoerenShadowingStudio({
         .map((it) => ({
           errorKey: it.blank.mistakeCode,
           source: "hoeren" as const,
-          prompt: `Lückendiktat (${turns[it.turnIdx]?.speaker || "Dialog"})`,
+          prompt: `Lückendiktat (${safeTurns[it.turnIdx]?.speaker || "Dialog"})`,
           wrong: (clozeInputs[it.blank.id] || "___").trim() || "___",
           right: it.blank.answer,
         }));
@@ -387,24 +412,37 @@ export function HoerenShadowingStudio({
     }));
   };
 
-  if (!Array.isArray(turns) || turns.length === 0 || !audioSrc) {
-    return null;
+  if (safeTurns.length === 0 || !audioSrc) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 flex items-center gap-2.5">
+        <Headphones className="h-4 w-4 text-slate-400 shrink-0" />
+        <span>
+          Für diesen Hörtrack ist noch kein interaktives Dialog-Transkript für Shadowing &amp;
+          Lückendiktat hinterlegt.
+        </span>
+      </div>
+    );
   }
 
   return (
-    <div className="rounded-2xl border border-indigo-200/80 bg-white p-4 sm:p-5 shadow-sm space-y-4 text-slate-900">
+    <div className="rounded-2xl border border-indigo-200/80 bg-white p-4 sm:p-5 shadow-sm space-y-4 text-slate-900 overflow-hidden">
       {/* Dedicated hidden studio audio element so we never interfere with parent exam player */}
       <audio
         ref={audioRef}
         src={audioSrc}
         preload="metadata"
         playsInline
+        onLoadStart={() => setIsBufferingAudio(true)}
+        onWaiting={() => setIsBufferingAudio(true)}
+        onCanPlay={() => setIsBufferingAudio(false)}
         onLoadedMetadata={(e) => {
           setStudioAudioError(false);
+          setIsBufferingAudio(false);
           setDurationSec(e.currentTarget.duration || 0);
         }}
         onError={() => {
           setStudioAudioError(true);
+          setIsBufferingAudio(false);
           setIsPlaying(false);
         }}
         onTimeUpdate={handleTimeUpdate}
@@ -417,7 +455,7 @@ export function HoerenShadowingStudio({
       {/* Studio Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 shrink-0">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 shrink-0">
             <Headphones className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -428,8 +466,20 @@ export function HoerenShadowingStudio({
               <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700">
                 Shadowing + Lückendiktat
               </span>
+              {isOffline && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-900">
+                  <WifiOff className="h-2.5 w-2.5" />
+                  Offline · Lokales Diktat aktiv
+                </span>
+              )}
+              {isBufferingAudio && !studioAudioError && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-600">
+                  <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                  Audio lädt…
+                </span>
+              )}
             </div>
-            <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate">{title}</h3>
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900 break-words">{title}</h3>
           </div>
         </div>
 
@@ -437,7 +487,7 @@ export function HoerenShadowingStudio({
           <button
             type="button"
             onClick={() => setShowStrategyGuide((prev) => !prev)}
-            className={`min-h-[40px] rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+            className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
               showStrategyGuide
                 ? "border-[#0F4C81] bg-[#0F4C81] text-white"
                 : "border-indigo-200 bg-indigo-50 text-indigo-900 hover:bg-indigo-100"
@@ -448,7 +498,7 @@ export function HoerenShadowingStudio({
           <button
             type="button"
             onClick={() => setCollapsed((prev) => !prev)}
-            className="min-h-[40px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+            className="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
           >
             {collapsed ? "Studio öffnen" : "Minimieren"}
           </button>
@@ -466,7 +516,7 @@ export function HoerenShadowingStudio({
               setStudioAudioError(false);
               audioRef.current?.load();
             }}
-            className="rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-800 hover:bg-rose-100 transition cursor-pointer"
+            className="min-h-[44px] rounded-xl border border-rose-300 bg-white px-3.5 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100 transition cursor-pointer"
           >
             Audio neu laden
           </button>
@@ -511,12 +561,12 @@ export function HoerenShadowingStudio({
       {!collapsed && (
         <>
           {/* Mode Tabs + Precision Speed & Loop Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setStudioTab("shadow")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`flex-1 sm:flex-none min-h-[44px] rounded-lg px-3 py-2 text-xs font-bold transition cursor-pointer ${
                   studioTab === "shadow"
                     ? "bg-slate-900 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -527,7 +577,7 @@ export function HoerenShadowingStudio({
               <button
                 type="button"
                 onClick={() => setStudioTab("dictation")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`flex-1 sm:flex-none min-h-[44px] rounded-lg px-3 py-2 text-xs font-bold transition cursor-pointer ${
                   studioTab === "dictation"
                     ? "bg-slate-900 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -541,7 +591,7 @@ export function HoerenShadowingStudio({
               <button
                 type="button"
                 onClick={toggleMasterPlay}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 transition cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700 transition cursor-pointer"
               >
                 {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                 <span>{isPlaying ? "Pause" : "Play Dialog"}</span>
@@ -550,7 +600,7 @@ export function HoerenShadowingStudio({
               <button
                 type="button"
                 onClick={() => setLoopTurn((prev) => !prev)}
-                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                className={`inline-flex min-h-[44px] items-center gap-1 rounded-xl border px-3 py-2 text-[11px] font-bold transition cursor-pointer ${
                   loopTurn
                     ? "border-amber-400 bg-amber-50 text-amber-900"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -561,14 +611,14 @@ export function HoerenShadowingStudio({
                 <span>A–B Loop</span>
               </button>
 
-              <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
-                <Gauge className="h-3 w-3 text-slate-500" />
+              <div className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
+                <Gauge className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                 {SPEEDS.map((spd) => (
                   <button
                     key={spd}
                     type="button"
                     onClick={() => setPlaybackRate(spd)}
-                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+                    className={`min-h-[36px] min-w-[38px] rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
                       playbackRate === spd
                         ? "bg-slate-900 text-white"
                         : "text-slate-600 hover:text-slate-900"
@@ -585,7 +635,7 @@ export function HoerenShadowingStudio({
           {studioTab === "shadow" && (
             <div className="space-y-4">
               <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-                {turns.map((line, idx) => {
+                {safeTurns.map((line, idx) => {
                   const isSelected = idx === selectedTurnIdx;
                   const isLivePlaying = isPlaying && idx === syncedTurnIdx;
                   return (
@@ -600,7 +650,7 @@ export function HoerenShadowingStudio({
                           playSpecificTurn(idx);
                         }
                       }}
-                      className={`rounded-xl border p-3 text-xs transition cursor-pointer ${
+                      className={`min-h-[48px] rounded-xl border p-3 text-xs transition cursor-pointer ${
                         isLivePlaying
                           ? "border-indigo-500 bg-indigo-50/80 ring-1 ring-indigo-400"
                           : isSelected
@@ -617,7 +667,7 @@ export function HoerenShadowingStudio({
                           <span>{isLivePlaying ? "Spielt gerade…" : "Satz anhören"}</span>
                         </span>
                       </div>
-                      <p className="text-slate-800 leading-relaxed font-medium german-reading">
+                      <p className="text-slate-800 leading-relaxed font-medium german-reading break-words">
                         {line.text}
                       </p>
                     </div>
@@ -628,21 +678,21 @@ export function HoerenShadowingStudio({
               {/* Selected Turn Shadowing Recorder & AI Phonetics Coach */}
               {activeTurn && (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                         AKTIVER SHADOWING-SATZ (TURN {selectedTurnIdx + 1} · {activeTurn.speaker})
                       </span>
-                      <p className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 german-reading">
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 german-reading break-words">
                         „{activeTurn.text}“
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => playSpecificTurn(selectedTurnIdx)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100 transition cursor-pointer"
                       >
                         <Volume2 className="h-3.5 w-3.5 text-indigo-600" />
                         <span>1. Vorhören</span>
@@ -652,7 +702,7 @@ export function HoerenShadowingStudio({
                         <button
                           type="button"
                           onClick={startShadowRecording}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 transition cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 transition cursor-pointer"
                         >
                           <Mic className="h-3.5 w-3.5" />
                           <span>2. Nachsprechen</span>
@@ -661,7 +711,7 @@ export function HoerenShadowingStudio({
                         <button
                           type="button"
                           onClick={stopShadowRecording}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white animate-pulse cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white animate-pulse cursor-pointer"
                         >
                           <Square className="h-3 w-3" />
                           <span>Stopp Aufnahme</span>
@@ -696,7 +746,7 @@ export function HoerenShadowingStudio({
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
                             Ihre Stimme:
                           </span>
-                          <audio controls src={recordedUrl} className="h-8 w-full" />
+                          <audio controls src={recordedUrl} className="h-9 w-full" />
                         </div>
                       )}
 
@@ -705,14 +755,14 @@ export function HoerenShadowingStudio({
                         value={liveSpeechDraft}
                         onChange={(e) => setLiveSpeechDraft(e.target.value)}
                         placeholder="Optional: Gesprochener Text (wird bei Mikrofon-Aufnahme automatisch per KI erkannt)…"
-                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                        className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
                       />
 
                       <button
                         type="button"
                         disabled={evaluatingShadow}
                         onClick={evaluateShadowAttempt}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 transition cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 transition cursor-pointer"
                       >
                         {evaluatingShadow ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -737,7 +787,7 @@ export function HoerenShadowingStudio({
                   {shadowResult && (
                     <div className="rounded-xl border border-emerald-200 bg-white p-3.5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900">
+                        <span className="text-xs font-bold text-slate-900 break-words">
                           Erkannt: „{shadowResult.transcript}“
                         </span>
                         <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
@@ -792,7 +842,7 @@ export function HoerenShadowingStudio({
           {studioTab === "dictation" && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-bold text-slate-700">Lücken-Dichte:</span>
                   {(["standard", "intensive"] as const).map((d) => (
                     <button
@@ -803,7 +853,7 @@ export function HoerenShadowingStudio({
                         setClozeInputs({});
                         setClozeGraded(false);
                       }}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold capitalize transition cursor-pointer ${
+                      className={`min-h-[44px] rounded-xl px-3 py-2 text-[11px] font-bold capitalize transition cursor-pointer ${
                         clozeDifficulty === d
                           ? "bg-slate-900 text-white"
                           : "bg-white border border-slate-200 text-slate-600 hover:text-slate-900"
@@ -820,8 +870,9 @@ export function HoerenShadowingStudio({
                     <button
                       key={u}
                       type="button"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => insertUmlautIntoBlank(u)}
-                      className="rounded border border-slate-300 bg-white px-2 py-0.5 font-mono text-xs font-bold text-slate-800 hover:bg-slate-900 hover:text-white transition cursor-pointer"
+                      className="h-11 w-11 rounded-xl border border-slate-300 bg-white font-mono text-sm font-bold text-slate-800 hover:bg-slate-900 hover:text-white transition cursor-pointer"
                     >
                       {u}
                     </button>
@@ -833,7 +884,7 @@ export function HoerenShadowingStudio({
                 {clozeTurns.map((ct) => (
                   <div
                     key={`cloze-turn-${ct.index}`}
-                    className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs space-y-1.5"
+                    className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold uppercase tracking-wider text-[10px] text-indigo-700">
@@ -842,14 +893,14 @@ export function HoerenShadowingStudio({
                       <button
                         type="button"
                         onClick={() => playSpecificTurn(ct.index)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer"
                       >
-                        <Volume2 className="h-3 w-3" />
+                        <Volume2 className="h-3.5 w-3.5" />
                         <span>Satz abspielen</span>
                       </button>
                     </div>
 
-                    <div className="leading-8 text-slate-800 font-medium german-reading">
+                    <div className="leading-9 text-slate-800 font-medium german-reading break-words">
                       {ct.segments.map((seg, sIdx) => {
                         if (seg.kind === "text") {
                           return <span key={`t-${ct.index}-${sIdx}`}>{seg.text}</span>;
@@ -858,7 +909,10 @@ export function HoerenShadowingStudio({
                         const isOk = clozeGraded && gradeClozeBlank(val, seg.answer);
                         const isWrong = clozeGraded && !isOk;
                         return (
-                          <span key={seg.id} className="inline-flex items-center gap-1 mx-1 align-baseline">
+                          <span
+                            key={seg.id}
+                            className="inline-flex flex-wrap items-center gap-1 mx-1 align-baseline max-w-full"
+                          >
                             <input
                               type="text"
                               value={val}
@@ -871,8 +925,8 @@ export function HoerenShadowingStudio({
                                 if (clozeGraded) setClozeGraded(false);
                               }}
                               placeholder={`${seg.hintPrefix}…`}
-                              style={{ width: `${Math.max(5, seg.answer.length + 2)}ch` }}
-                              className={`rounded-md border px-2 py-0.5 font-mono text-xs font-bold focus:outline-none ${
+                              style={{ width: `${Math.min(18, Math.max(6, seg.answer.length + 2))}ch` }}
+                              className={`max-w-full min-h-[38px] rounded-lg border px-2 py-1 font-mono text-xs font-bold focus:outline-none ${
                                 isOk
                                   ? "border-emerald-400 bg-emerald-50 text-emerald-900"
                                   : isWrong
@@ -895,11 +949,11 @@ export function HoerenShadowingStudio({
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 {clozeGraded ? (
-                  <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900">
+                  <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-900">
                     {clozeScore.percent >= 70 ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                     ) : (
-                      <XCircle className="h-4 w-4 text-amber-600" />
+                      <XCircle className="h-4 w-4 text-amber-600 shrink-0" />
                     )}
                     <span>
                       Diktat-Ergebnis: {clozeScore.correct}/{clozeScore.total} ({clozeScore.percent}%) — Fehler wurden im Mistake-DNA Radar gespeichert!
@@ -918,7 +972,7 @@ export function HoerenShadowingStudio({
                       setClozeInputs({});
                       setClozeGraded(false);
                     }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Reset</span>
@@ -926,7 +980,7 @@ export function HoerenShadowingStudio({
                   <button
                     type="button"
                     onClick={handleGradeCloze}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer"
                   >
                     <Sparkles className="h-3.5 w-3.5 text-amber-300" />
                     <span>Diktat prüfen</span>

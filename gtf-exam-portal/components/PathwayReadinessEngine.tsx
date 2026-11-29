@@ -543,7 +543,7 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
                 </div>
                 <Link
                   href={act.href}
-                  className="inline-flex min-h-[42px] items-center justify-between rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition"
+                  className="inline-flex min-h-[44px] items-center justify-between rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition"
                 >
                   <span>{act.ctaLabel}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -569,7 +569,7 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
               type="button"
               disabled={loadingGuidance}
               onClick={() => void handleFetchPathwayGuidance()}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#0F4C81] px-4 py-2 text-xs font-bold text-white hover:bg-[#0A3358] disabled:opacity-60 transition cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C81] px-4 py-2 text-xs font-bold text-white hover:bg-[#0A3358] disabled:opacity-60 transition cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>
@@ -657,7 +657,7 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
               </div>
               <Link
                 href={st.href}
-                className="inline-flex min-h-[38px] items-center justify-between rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-[#0F4C81] hover:bg-slate-50 transition"
+                className="inline-flex min-h-[44px] items-center justify-between rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-[#0F4C81] hover:bg-slate-50 transition"
               >
                 <span>{st.ctaLabel}</span>
                 <ArrowRight className="h-3.5 w-3.5" />

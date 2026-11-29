@@ -1,12 +1,19 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Suspense, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { BreadcrumbHeader, resolveHeaderImage } from "@/components/BreadcrumbHeader";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
-import { FocusedWorkbookWorkspace } from "@/components/FocusedWorkbookWorkspace";
+import { WorkspaceSkeleton } from "@/components/WorkspaceStateCard";
 import type { WorkbookClientView } from "@/lib/types";
+
+const FocusedWorkbookWorkspace = dynamic(
+  () =>
+    import("@/components/FocusedWorkbookWorkspace").then((m) => m.FocusedWorkbookWorkspace),
+  { loading: () => <WorkspaceSkeleton rows={4} label="Loading digital workbook…" /> },
+);
 
 export default function WorkbookReaderPage() {
   const params = useParams<{ id: string }>();

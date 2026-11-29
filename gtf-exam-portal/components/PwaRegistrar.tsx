@@ -79,7 +79,7 @@ export function PwaRegistrar() {
       <button
         type="button"
         onClick={handleInstallClick}
-        className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 rounded-xl bg-gtf-gold px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-gtf-ink shadow-sm transition hover:bg-amber-300 cursor-pointer"
+        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 rounded-xl bg-gtf-gold px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-gtf-ink shadow-sm transition hover:bg-amber-300 cursor-pointer"
         title="Install GTF Exam Portal on iPhone, Android or Desktop"
         aria-label="Install App"
       >

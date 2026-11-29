@@ -4,12 +4,15 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Award,
   CheckCircle2,
+  Download,
   FileText,
+  Loader2,
   Printer,
   RotateCcw,
   Sparkles,
   User,
 } from "lucide-react";
+import { downloadOrShareBewerbungsmappePdf } from "@/lib/pdf/export-bewerbungsmappe-pdf";
 
 export type BewerbungGermanLevel = "None" | "A1" | "A2" | "B1" | "B2";
 export type BewerbungTargetField = "Nursing" | "Hospitality" | "IT" | "Handwerk";
@@ -513,6 +516,8 @@ export function BewerbungsmappeBuilder({
     "lebenslauf",
   );
   const [todayGermanDate, setTodayGermanDate] = useState("");
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let initial: BewerbungsmappeData = { ...EMPTY_FORM };
@@ -577,6 +582,7 @@ export function BewerbungsmappeBuilder({
       phone: defaultPhone,
     };
     setForm(resetData);
+    setExportNotice(null);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(resetData));
     } catch {
@@ -584,7 +590,81 @@ export function BewerbungsmappeBuilder({
     }
   };
 
+  const buildEducationAndLanguageParagraph = () => {
+    const parts: string[] = [];
+    if (form.twelfthYear.trim() || form.twelfthGrade.trim()) {
+      parts.push(
+        `meinen höheren Sekundarschulabschluss (12. Klasse${
+          form.twelfthYear.trim() ? `, ${form.twelfthYear.trim()}` : ""
+        }${form.twelfthGrade.trim() ? `, Ergebnis: ${form.twelfthGrade.trim()}` : ""})`,
+      );
+    } else {
+      parts.push("meinen höheren Sekundarschulabschluss (12. Klasse)");
+    }
+    if (form.degreeDiploma.trim()) {
+      parts.push(`sowie meine Weiterbildung (${form.degreeDiploma.trim()})`);
+    }
+    const edu = `Ich habe ${parts.join(" ")} erfolgreich abgeschlossen.`;
+    const lang =
+      germanLevel === "B1" || germanLevel === "B2"
+        ? `Meine Deutschkenntnisse befinden sich aktuell auf dem Niveau ${germanLevel} gemäß GER, sodass ich mich sicher im beruflichen Alltag sowie in der Berufsschule verständigen kann.`
+        : `Aktuell bereite ich meine Deutschkenntnisse intensiv auf das Niveau B1/B2 vor (derzeitiger Stand: ${germanLevel}), um ab Ausbildungsbeginn zuverlässig im Team und in der Berufsschule zu kommunizieren.`;
+    return `${edu} ${lang}`;
+  };
+
+  const handleDownloadPdf = async () => {
+    if (isLocked || exportingPdf) return;
+    setExportingPdf(true);
+    setExportNotice(null);
+    try {
+      const tpl = FIELD_TEMPLATES[targetField];
+      const result = await downloadOrShareBewerbungsmappePdf({
+        fullName: form.fullName.trim(),
+        dateOfBirthFormatted: formatGermanDob(form.dateOfBirth),
+        cityCountry: form.cityCountry.trim(),
+        cityOnly: extractCity(form.cityCountry),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        germanRole: tpl.germanRole,
+        subject: tpl.subject,
+        germanLevelLabel: germanLevel,
+        germanLevelDescription: GERMAN_LEVEL_DESCRIPTIONS[germanLevel],
+        tenthYear: form.tenthYear.trim(),
+        tenthGrade: form.tenthGrade.trim(),
+        twelfthYear: form.twelfthYear.trim(),
+        twelfthGrade: form.twelfthGrade.trim(),
+        degreeDiploma: form.degreeDiploma.trim(),
+        experienceSummary: form.experienceSummary.trim(),
+        strengths: tpl.strengths,
+        openingParagraph: tpl.openingParagraph,
+        educationAndLanguageParagraph: buildEducationAndLanguageParagraph(),
+        motivationParagraph: tpl.motivationParagraph,
+        todayGermanDate: todayGermanDate || "—",
+      });
+      setExportNotice(
+        result.method === "share"
+          ? `Shared ${result.filename} (2-page DIN 5008 PDF)`
+          : `Saved ${result.filename} (2-page DIN 5008 PDF)`,
+      );
+    } catch {
+      // Fallback to native browser print only if canvas export fails
+      if (typeof window !== "undefined" && typeof window.print === "function") {
+        window.print();
+      }
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   const handlePrintPdf = () => {
+    if (isLocked) return;
+    const isMobileWebView =
+      typeof navigator !== "undefined" &&
+      /; wv\)|Capacitor|Android.*Version\/[\d.]+/i.test(navigator.userAgent || "");
+    if (isMobileWebView) {
+      void handleDownloadPdf();
+      return;
+    }
     if (typeof window !== "undefined") {
       window.print();
     }
@@ -596,7 +676,7 @@ export function BewerbungsmappeBuilder({
   );
 
   const inputClass =
-    "w-full rounded-xl border border-white/15 bg-[#0A1628]/90 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-[#FFD166]";
+    "w-full min-h-[44px] rounded-xl border border-white/15 bg-[#0A1628]/90 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-[#FFD166]";
   const labelClass =
     "block text-[11px] font-bold uppercase tracking-[0.14em] text-slate-300 mb-1.5";
 
@@ -608,11 +688,11 @@ export function BewerbungsmappeBuilder({
       <div className="no-print ausbildung-print-hide rounded-3xl border border-white/10 bg-[#0D1017]/90 p-5 sm:p-7 backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.6)] space-y-6">
         {/* Builder Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-3 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#FFD166]/35 bg-[#FFD166]/10 text-[#FFD166]">
               <FileText className="h-5 w-5" />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#FFD166]">
                   DIN 5008 · ATS-Ready
@@ -622,7 +702,7 @@ export function BewerbungsmappeBuilder({
                   <span>Auto-saved</span>
                 </span>
               </div>
-              <h2 className="text-base sm:text-lg font-bold text-white">
+              <h2 className="text-base sm:text-lg font-bold text-white break-words">
                 German Bewerbungsmappe Builder (Lebenslauf + Anschreiben)
               </h2>
               <p className="text-[11px] text-slate-400">
@@ -637,7 +717,7 @@ export function BewerbungsmappeBuilder({
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#0A1628]/80 px-3 py-2.5 text-xs font-semibold text-slate-300 hover:border-[#FFD166]/40 hover:text-white transition cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/15 bg-[#0A1628]/80 px-3.5 py-2.5 text-xs font-semibold text-slate-300 hover:border-[#FFD166]/40 hover:text-white transition cursor-pointer"
               title="Reset Bewerbungsmappe form"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -647,13 +727,38 @@ export function BewerbungsmappeBuilder({
             <button
               type="button"
               onClick={handlePrintPdf}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#FFD166] px-4 py-2.5 text-xs font-extrabold uppercase tracking-[0.12em] text-[#0A1628] shadow-lg transition hover:bg-amber-300 cursor-pointer"
+              className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/15 bg-[#0A1628]/80 px-3.5 py-2.5 text-xs font-semibold text-slate-200 hover:border-[#FFD166]/40 hover:text-[#FFD166] transition cursor-pointer"
+              title="Print DIN A4 pages"
             >
-              <Printer className="h-4 w-4 text-[#0A1628]" />
-              <span>Download / Print Clean PDF</span>
+              <Printer className="h-3.5 w-3.5" />
+              <span>Print A4</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleDownloadPdf()}
+              disabled={exportingPdf}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#FFD166] px-4 py-2.5 text-xs font-extrabold uppercase tracking-[0.12em] text-[#0A1628] shadow-lg transition hover:bg-amber-300 disabled:opacity-60 cursor-pointer"
+            >
+              {exportingPdf ? (
+                <Loader2 className="h-4 w-4 text-[#0A1628] animate-spin" />
+              ) : (
+                <Download className="h-4 w-4 text-[#0A1628]" />
+              )}
+              <span>{exportingPdf ? "Building PDF…" : "Download DIN PDF"}</span>
             </button>
           </div>
         </div>
+
+        {exportNotice && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-200 flex items-center gap-2"
+          >
+            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <span>{exportNotice}</span>
+          </div>
+        )}
 
         {/* Auto-Synced Reality Check Banner */}
         <div className="rounded-2xl border border-[#FFD166]/30 bg-[#0A1628]/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -863,7 +968,7 @@ export function BewerbungsmappeBuilder({
                 role="tab"
                 aria-selected={activePreviewTab === "lebenslauf"}
                 onClick={() => setActivePreviewTab("lebenslauf")}
-                className={`flex-1 sm:flex-none rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+                className={`flex-1 sm:flex-none min-h-[44px] rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
                   activePreviewTab === "lebenslauf"
                     ? "bg-[#FFD166] text-[#0A1628] shadow-xs"
                     : "text-slate-300 hover:text-[#FFD166]"
@@ -876,7 +981,7 @@ export function BewerbungsmappeBuilder({
                 role="tab"
                 aria-selected={activePreviewTab === "anschreiben"}
                 onClick={() => setActivePreviewTab("anschreiben")}
-                className={`flex-1 sm:flex-none rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+                className={`flex-1 sm:flex-none min-h-[44px] rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
                   activePreviewTab === "anschreiben"
                     ? "bg-[#FFD166] text-[#0A1628] shadow-xs"
                     : "text-slate-300 hover:text-[#FFD166]"
@@ -888,11 +993,16 @@ export function BewerbungsmappeBuilder({
 
             <button
               type="button"
-              onClick={handlePrintPdf}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#FFD166]/50 bg-[#FFD166]/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[#FFD166] hover:bg-[#FFD166] hover:text-[#0A1628] transition-colors cursor-pointer"
+              onClick={() => void handleDownloadPdf()}
+              disabled={exportingPdf}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#FFD166]/50 bg-[#FFD166]/10 px-4 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-[#FFD166] hover:bg-[#FFD166] hover:text-[#0A1628] disabled:opacity-60 transition-colors cursor-pointer"
             >
-              <Printer className="h-3.5 w-3.5" />
-              <span>Download / Print Clean PDF</span>
+              {exportingPdf ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              <span>{exportingPdf ? "Building PDF…" : "Download 2-Page DIN PDF"}</span>
             </button>
           </div>
 

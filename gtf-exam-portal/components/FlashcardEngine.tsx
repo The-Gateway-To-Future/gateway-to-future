@@ -19,25 +19,83 @@ import {
   Volume2,
 } from "lucide-react";
 import type { FlashcardDeckItem } from "@/lib/types";
-import {
-  A1_GREETINGS_BASICS_DECK,
-  A2_OFFICE_VOCABULARY_DECK,
-  B1_JOB_INTERVIEW_PHRASES_DECK,
-  B2_ACADEMIC_CONNECTORS_DECK,
-  PFLEGE_STATION_HANDOVER_DECK,
-  STUDIENKOLLEG_SCIENTIFIC_DECK,
-  CEFR_LEVEL_FLASHCARD_POOLS,
-} from "@/lib/flashcard-decks-data";
 
 export type { FlashcardDeckItem };
-export {
-  A1_GREETINGS_BASICS_DECK,
-  A2_OFFICE_VOCABULARY_DECK,
-  B1_JOB_INTERVIEW_PHRASES_DECK,
-  B2_ACADEMIC_CONNECTORS_DECK,
-  PFLEGE_STATION_HANDOVER_DECK,
-  STUDIENKOLLEG_SCIENTIFIC_DECK,
-};
+
+/**
+ * Lightweight 6-card emergency offline starter fallback (<1.5 KB).
+ * Full 30-card trilingual decks are loaded per-level via `/api/curriculum/[level]`
+ * and `/api/workbooks/[id]` so the 585 KB master deck file never ships in client JS.
+ */
+const OFFLINE_STARTER_DECK: FlashcardDeckItem[] = [
+  {
+    id: "starter-01",
+    german: "Guten Tag, wie heißen Sie?",
+    category: "Begrüßung",
+    english: "Good day, what is your name? (formal)",
+    hindi: "Namaste, aapka naam kya hai? (formal 'Sie')",
+    exampleDe: "Guten Tag! Ich heiße Aarav Sharma.",
+    exampleTranslation: "Good day! My name is Aarav Sharma.",
+    grammarTip: "Use capital 'Sie' for formal situations (embassy, hospital, office).",
+  },
+  {
+    id: "starter-02",
+    german: "die Anmeldung (-en)",
+    category: "Alltag in Berlin",
+    english: "City address registration",
+    hindi: "Berlin mein ghar register karwana (Bürgeramt)",
+    exampleDe: "Für das Bankkonto brauche ich die Anmeldung.",
+    exampleTranslation: "I need the city registration for the bank account.",
+    grammarTip: "All nouns ending in -ung are feminine ('die').",
+  },
+  {
+    id: "starter-03",
+    german: "weil (+ Verb am Ende)",
+    category: "Satzbau",
+    english: "because (subordinate clause)",
+    hindi: "kyunki — conjugated verb sentence ke bilkul end mein jaata hai",
+    exampleDe: "Ich lerne Deutsch, weil ich in Berlin arbeiten möchte.",
+    exampleTranslation: "I am learning German because I want to work in Berlin.",
+    grammarTip: "Nebensatz rule: conjugated verb moves to the final position.",
+  },
+  {
+    id: "starter-04",
+    german: "der Termin (-e)",
+    category: "Beruf & Behörde",
+    english: "appointment",
+    hindi: "appointment (doctor, embassy, interview)",
+    exampleDe: "Ich möchte bitte einen Termin vereinbaren.",
+    exampleTranslation: "I would like to schedule an appointment, please.",
+    grammarTip: "Fixed collocation: 'einen Termin vereinbaren / verschieben / absagen'.",
+  },
+  {
+    id: "starter-05",
+    german: "die Übergabe (-n)",
+    category: "Pflege & Klinik",
+    english: "clinical shift handover",
+    hindi: "Hospital shift handover (ISBAR protocol)",
+    exampleDe: "Bei der Übergabe berichten wir über alle Vitalzeichen.",
+    exampleTranslation: "During the shift handover we report all vital signs.",
+    grammarTip: "'bei + Dativ' → 'bei der Übergabe'.",
+  },
+  {
+    id: "starter-06",
+    german: "die Aufnahmeprüfung (-en)",
+    category: "Studienkolleg",
+    english: "entrance examination",
+    hindi: "Studienkolleg entrance test (C-Test + Mathe ohne Taschenrechner)",
+    exampleDe: "Die Aufnahmeprüfung findet im Januar ohne Taschenrechner statt.",
+    exampleTranslation: "The entrance exam takes place in January without a calculator.",
+    grammarTip: "Separable verb 'stattfinden' → 'findet ... statt'.",
+  },
+];
+
+export const A1_GREETINGS_BASICS_DECK = OFFLINE_STARTER_DECK;
+export const A2_OFFICE_VOCABULARY_DECK = OFFLINE_STARTER_DECK;
+export const B1_JOB_INTERVIEW_PHRASES_DECK = OFFLINE_STARTER_DECK;
+export const B2_ACADEMIC_CONNECTORS_DECK = OFFLINE_STARTER_DECK;
+export const PFLEGE_STATION_HANDOVER_DECK = OFFLINE_STARTER_DECK;
+export const STUDIENKOLLEG_SCIENTIFIC_DECK = OFFLINE_STARTER_DECK;
 
 export interface DynamicFlashcardDeck {
   id: string;
@@ -49,33 +107,18 @@ export const TRACK_FLASHCARD_DECKS: Record<
   string,
   { title: string; deck: FlashcardDeckItem[] }
 > = {
-  a1: {
-    title: "A1 Greetings, Housing & Berlin Basics",
-    deck: A1_GREETINGS_BASICS_DECK,
-  },
-  a2: {
-    title: "A2 Office, Everyday & Perfekt Vocabulary",
-    deck: A2_OFFICE_VOCABULARY_DECK,
-  },
-  b1: {
-    title: "B1 Job Interview, Connectors & Grammar Phrases",
-    deck: B1_JOB_INTERVIEW_PHRASES_DECK,
-  },
-  b2: {
-    title: "B2 Academic Connectors, Nominal Style & § 81a",
-    deck: B2_ACADEMIC_CONNECTORS_DECK,
-  },
-  pflege: {
-    title: "Pflege Station Handover (ISBAR) & Clinical Terms",
-    deck: PFLEGE_STATION_HANDOVER_DECK,
-  },
+  a1: { title: "A1 Greetings, Housing & Berlin Basics", deck: OFFLINE_STARTER_DECK },
+  a2: { title: "A2 Office, Everyday & Perfekt Vocabulary", deck: OFFLINE_STARTER_DECK },
+  b1: { title: "B1 Job Interview, Connectors & Grammar Phrases", deck: OFFLINE_STARTER_DECK },
+  b2: { title: "B2 Academic Connectors, Nominal Style & § 81a", deck: OFFLINE_STARTER_DECK },
+  pflege: { title: "Pflege Station Handover (ISBAR) & Clinical Terms", deck: OFFLINE_STARTER_DECK },
   fachsprache_medizin: {
     title: "Fachsprache Medizin & Nursing Ward Handover",
-    deck: PFLEGE_STATION_HANDOVER_DECK,
+    deck: OFFLINE_STARTER_DECK,
   },
   studienkolleg: {
     title: "Studienkolleg Scientific & Aufnahmeprüfung Terms",
-    deck: STUDIENKOLLEG_SCIENTIFIC_DECK,
+    deck: OFFLINE_STARTER_DECK,
   },
 };
 
@@ -154,12 +197,11 @@ export function ensureFullTrilingualDeck(
     if (result.length >= 30) break;
   }
 
-  if (result.length < 25) {
-    const poolKey = detectTrackPoolKey(titleHint || "", trackHint);
-    const pool = CEFR_LEVEL_FLASHCARD_POOLS[poolKey] || A1_GREETINGS_BASICS_DECK;
-    for (const c of pool) {
+  if (result.length === 0) {
+    const _poolKey = detectTrackPoolKey(titleHint || "", trackHint);
+    void _poolKey;
+    for (const c of OFFLINE_STARTER_DECK) {
       pushCard(c);
-      if (result.length >= 30) break;
     }
   }
 

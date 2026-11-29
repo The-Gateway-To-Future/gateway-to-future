@@ -5,6 +5,12 @@ import path from "path";
 import { firebaseConfig } from "@/lib/firebase";
 import { verifyAdminRequest } from "@/lib/server/admin-auth";
 import { getFirebaseAdminFirestore } from "@/lib/server/firebase-admin";
+import { checkRateLimit } from "@/lib/server/rate-limit";
+import {
+  extractClientIp,
+  readBoundedJsonObject,
+  sanitizeUntrustedText,
+} from "@/lib/server/safe-json";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { triageLeadEnquiry, type StudentTriageResult } from "@/lib/triage/student-triage";
 
@@ -33,6 +39,8 @@ const ALLOWED_ORIGINS = new Set([
   "https://www.gatewaytofuture.com",
   "https://app.gatewaytofuture.com",
 ]);
+
+const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[A-Za-z]{2,}$/;
 
 function buildCorsHeaders(req: NextRequest): Record<string, string> {
   const origin = (req.headers.get("origin") || "").trim();
@@ -152,86 +160,83 @@ export async function OPTIONS(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const corsHeaders = buildCorsHeaders(req);
+  const clientIp = extractClientIp(req);
+
+  const rl = checkRateLimit(`enquiries:post:${clientIp}`, {
+    limit: 15,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!rl.allowed) {
+    const retryAfterSec = Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000));
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Too many enquiry submissions from this network. Please try again shortly.",
+        retryAfterSeconds: retryAfterSec,
+      },
+      {
+        status: 429,
+        headers: {
+          ...corsHeaders,
+          "Retry-After": String(retryAfterSec),
+        },
+      },
+    );
+  }
+
+  const parsed = await readBoundedJsonObject(req, 16_384, corsHeaders);
+  if (parsed.response) return parsed.response;
+  const body = parsed.data;
+
   try {
-    const body = (await req.json()) as {
-      name?: unknown;
-      fullName?: unknown;
-      email?: unknown;
-      whatsapp?: unknown;
-      phone?: unknown;
-      track?: unknown;
-      targetCourse?: unknown;
-      productSlug?: unknown;
-      notes?: unknown;
-      message?: unknown;
-    };
+    const resolvedName = sanitizeUntrustedText(body.name ?? body.fullName, 120);
+    const resolvedEmail = sanitizeUntrustedText(body.email, 160).toLowerCase();
+    const resolvedWhatsapp = sanitizeUntrustedText(body.whatsapp ?? body.phone, 32);
+    const resolvedTrack = sanitizeUntrustedText(body.track ?? body.targetCourse, 120);
+    const resolvedSlug = sanitizeUntrustedText(body.productSlug, 120);
+    const resolvedNotes = sanitizeUntrustedText(body.notes ?? body.message, 1500, true);
 
-    const resolvedName =
-      typeof body.name === "string"
-        ? body.name
-        : typeof body.fullName === "string"
-          ? body.fullName
-          : "";
-    const resolvedEmail = typeof body.email === "string" ? body.email : "";
-    const resolvedWhatsapp =
-      typeof body.whatsapp === "string"
-        ? body.whatsapp
-        : typeof body.phone === "string"
-          ? body.phone
-          : "";
-    const resolvedTrack =
-      typeof body.track === "string"
-        ? body.track
-        : typeof body.targetCourse === "string"
-          ? body.targetCourse
-          : "";
-    const resolvedNotes =
-      typeof body.notes === "string"
-        ? body.notes
-        : typeof body.message === "string"
-          ? body.message
-          : null;
-
-    if (!resolvedName.trim()) {
+    if (resolvedName.length < 2) {
       return NextResponse.json(
-        { error: "Candidate name is required." },
+        { ok: false, error: "Candidate name is required (min 2 characters)." },
         { status: 400, headers: corsHeaders },
       );
     }
-    if (!resolvedEmail.trim() || !resolvedEmail.includes("@")) {
+    if (!resolvedEmail || !EMAIL_PATTERN.test(resolvedEmail)) {
       return NextResponse.json(
-        { error: "Valid email address is required." },
+        { ok: false, error: "Valid email address is required." },
         { status: 400, headers: corsHeaders },
       );
     }
-    if (!resolvedWhatsapp.trim()) {
+    const digitCount = (resolvedWhatsapp.match(/\d/g) || []).length;
+    if (!resolvedWhatsapp || digitCount < 6) {
       return NextResponse.json(
-        { error: "WhatsApp / phone contact number is required." },
+        { ok: false, error: "Valid WhatsApp / phone contact number is required." },
         { status: 400, headers: corsHeaders },
       );
     }
-    if (!resolvedTrack.trim()) {
+    if (resolvedTrack.length < 2) {
       return NextResponse.json(
-        { error: "Division / Track is required." },
+        { ok: false, error: "Division / Track is required." },
         { status: 400, headers: corsHeaders },
       );
     }
 
     const triage = triageLeadEnquiry({
       course: resolvedTrack,
-      level: body.productSlug ? String(body.productSlug) : undefined,
+      level: resolvedSlug || undefined,
       message: resolvedNotes || undefined,
       source: "portal_enquiry",
     });
 
     const newEnquiry: CohortEnquiry = {
       id: `enq_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      name: resolvedName.trim(),
-      email: resolvedEmail.trim().toLowerCase(),
-      whatsapp: resolvedWhatsapp.trim(),
-      track: resolvedTrack.trim(),
-      productSlug: body.productSlug ? String(body.productSlug).trim() : null,
-      notes: resolvedNotes ? resolvedNotes.trim() : null,
+      name: resolvedName,
+      email: resolvedEmail,
+      whatsapp: resolvedWhatsapp,
+      track: resolvedTrack,
+      productSlug: resolvedSlug || null,
+      notes: resolvedNotes || null,
       status: "pending",
       compliance: "Jobcenter-safe (no financial transaction)",
       triage: {
@@ -251,7 +256,7 @@ export async function POST(req: NextRequest) {
     try {
       const existing = await readEnquiries();
       existing.unshift(newEnquiry);
-      await writeEnquiries(existing);
+      await writeEnquiries(existing.slice(0, 500));
     } catch {
       // ignore
     }
@@ -299,14 +304,19 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error("[enquiries] Internal error:", err);
     return NextResponse.json(
-      { error: "Failed to record enquiry." },
+      { ok: false, error: "Failed to record enquiry." },
       { status: 500, headers: corsHeaders },
     );
   }
 }
 
 export async function GET(req: NextRequest) {
+  const clientIp = extractClientIp(req);
   if (!verifyAdminRequest(req)) {
+    checkRateLimit(`enquiries:admin-fail:${clientIp}`, {
+      limit: 20,
+      windowMs: 60 * 60 * 1000,
+    });
     return NextResponse.json(
       { error: "Unauthorized: Admin authentication required to access candidate enquiries." },
       { status: 401 },
@@ -315,7 +325,6 @@ export async function GET(req: NextRequest) {
 
   const enquiries = await readEnquiries();
 
-  // Also include durable Cloud Firestore `leads` when Admin SDK is available
   try {
     const adminDb = await getFirebaseAdminFirestore();
     if (adminDb) {

@@ -8,7 +8,7 @@ import { MathText } from "@/components/MathText";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { StudienkollegDrillsWorkspace } from "@/components/StudienkollegDrillsWorkspace";
 import { BRAND, LEVEL_META } from "@/lib/config";
-import type { SubdivisionTopicItem } from "@/lib/subdivisions";
+import type { SubdivisionTopicItem } from "@/lib/subdivisions-meta";
 
 const STK_TRACK_CARDS = [
   {

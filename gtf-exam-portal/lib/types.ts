@@ -226,6 +226,7 @@ export interface WorkbookClientView extends Omit<Workbook, "pdf"> {
   contentType?: WorkbookContentType;
   module?: string;
   audioUrl?: string;
+  audioAnnouncement?: string;
   skill?: string;
   flashcards?: FlashcardDeckItem[];
   grammarNotes?: GrammarNotes;

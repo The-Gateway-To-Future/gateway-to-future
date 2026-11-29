@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireVerifiedSession } from "@/lib/server/auth-session";
 import { checkRateLimit, rateLimitExceededResponse } from "@/lib/server/rate-limit";
+import { readBoundedJsonObject } from "@/lib/server/safe-json";
 import {
   evaluateCandidateEmployerMatches,
   type CandidateCefrLevel,
@@ -16,7 +17,7 @@ function isTrackId(v: unknown): v is PathwayTrackId {
 }
 
 function normalizeCefr(v: unknown): CandidateCefrLevel {
-  const upper = String(v || "A1").toUpperCase();
+  const upper = typeof v === "string" ? v.trim().toUpperCase() : "A1";
   if (upper === "A0" || upper === "A1" || upper === "A2" || upper === "B1" || upper === "B2") {
     return upper;
   }
@@ -28,6 +29,12 @@ function normalizeSector(v: unknown): EmployerSector | "all" {
   return "all";
 }
 
+function clampInt(v: unknown, min: number, max: number, fallback: number): number {
+  const num = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(num)));
+}
+
 /**
  * POST /api/employers/match
  * Evaluates a candidate's verified readiness metrics against the 16 German employers
@@ -37,25 +44,22 @@ export async function POST(req: Request) {
   const auth = await requireVerifiedSession(req);
   if (auth.response) return auth.response;
 
-  try {
-    const rl = checkRateLimit(`emp-match:${auth.session.uid}`, {
-      limit: 60,
-      windowMs: 60 * 60 * 1000,
-    });
-    if (!rl.allowed) return rateLimitExceededResponse(rl.resetAt);
+  const rl = checkRateLimit(`emp-match:${auth.session.uid}`, {
+    limit: 60,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!rl.allowed) return rateLimitExceededResponse(rl.resetAt);
 
-    const body = (await req.json()) as Record<string, unknown>;
+  const parsed = await readBoundedJsonObject(req, 8_192);
+  if (parsed.response) return parsed.response;
+  const body = parsed.data;
+
+  try {
     const trackId: PathwayTrackId = isTrackId(body.trackId) ? body.trackId : "pflege_medizin";
     const currentCefr = normalizeCefr(body.currentCefr);
-    const readinessScore = Math.max(0, Math.min(100, Math.round(Number(body.readinessScore) || 0)));
-    const completedDossierMilestones = Math.max(
-      0,
-      Math.min(12, Math.round(Number(body.completedDossierMilestones) || 0)),
-    );
-    const overdueMistakesCount = Math.max(
-      0,
-      Math.min(50, Math.round(Number(body.overdueMistakesCount) || 0)),
-    );
+    const readinessScore = clampInt(body.readinessScore, 0, 100, 0);
+    const completedDossierMilestones = clampInt(body.completedDossierMilestones, 0, 12, 0);
+    const overdueMistakesCount = clampInt(body.overdueMistakesCount, 0, 50, 0);
     const sectorFilter = normalizeSector(body.sectorFilter);
 
     const summary = evaluateCandidateEmployerMatches({
@@ -73,9 +77,9 @@ export async function POST(req: Request) {
       uid: auth.session.uid,
       summary,
     });
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Employer matching failed." },
+      { ok: false, error: "Employer matching evaluation failed." },
       { status: 500 },
     );
   }

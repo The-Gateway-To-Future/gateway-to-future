@@ -359,7 +359,7 @@ export function StudienkollegDrillsWorkspace() {
                     key={ct.id}
                     type="button"
                     onClick={() => setCtestId(ct.id)}
-                    className={`min-h-[42px] rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    className={`min-h-[44px] rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                       active
                         ? "border-slate-900 bg-slate-900 text-white"
                         : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
@@ -383,7 +383,7 @@ export function StudienkollegDrillsWorkspace() {
                     setCtestSecondsLeft(activeCTest.recommendedMinutes * 60);
                   }
                 }}
-                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                   ctestStrictTimer
                     ? "border-rose-300 bg-rose-50 text-rose-800"
                     : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
@@ -437,7 +437,7 @@ export function StudienkollegDrillsWorkspace() {
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => insertUmlautIntoGap(u)}
                   aria-label={`Umlaut ${u} einfügen`}
-                  className="h-10 w-10 rounded-xl border border-slate-200 bg-slate-50 font-mono text-sm font-extrabold text-slate-900 hover:bg-slate-900 hover:text-white transition cursor-pointer"
+                  className="h-11 w-11 rounded-xl border border-slate-200 bg-slate-50 font-mono text-sm font-extrabold text-slate-900 hover:bg-slate-900 hover:text-white transition cursor-pointer"
                 >
                   {u}
                 </button>
@@ -446,7 +446,7 @@ export function StudienkollegDrillsWorkspace() {
           </div>
 
           {/* Interactive Half-Word Passage */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 sm:p-6 leading-[2.4] text-sm sm:text-base text-slate-800 german-reading">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-6 leading-[2.5] text-sm sm:text-base text-slate-800 german-reading overflow-x-hidden">
             {ctestSegments.map((seg, idx) => {
               if (seg.kind === "text") {
                 return <span key={idx}>{seg.text}</span>;
@@ -531,7 +531,7 @@ export function StudienkollegDrillsWorkspace() {
                   setCtestGraded(false);
                   setCtestSecondsLeft(activeCTest.recommendedMinutes * 60);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Neu starten</span>
@@ -540,7 +540,7 @@ export function StudienkollegDrillsWorkspace() {
                 <button
                   type="button"
                   onClick={handleGradeCTest}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition cursor-pointer"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>C-Test auswerten</span>
@@ -577,7 +577,7 @@ export function StudienkollegDrillsWorkspace() {
                     setMathTrackFilter(tr);
                     setMathGraded(false);
                   }}
-                  className={`min-h-[40px] rounded-xl px-3 py-1.5 text-[11px] font-bold uppercase transition cursor-pointer ${
+                  className={`min-h-[44px] rounded-xl px-3.5 py-2 text-[11px] font-bold uppercase transition cursor-pointer ${
                     mathTrackFilter === tr
                       ? "bg-slate-900 text-white"
                       : "bg-white border border-amber-200 text-slate-700 hover:bg-amber-100"
@@ -592,7 +592,7 @@ export function StudienkollegDrillsWorkspace() {
                   setMathSprintActive((s) => !s);
                   if (!mathSprintActive) setMathSecondsLeft(600);
                 }}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                   mathSprintActive
                     ? "border-rose-300 bg-rose-600 text-white"
                     : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"

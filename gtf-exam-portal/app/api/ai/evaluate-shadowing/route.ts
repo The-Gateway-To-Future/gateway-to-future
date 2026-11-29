@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireVerifiedSession } from "@/lib/server/auth-session";
 import { recordMistakeOccurrencesAdmin } from "@/lib/server/mistake-dna-admin";
 import { checkRateLimit, rateLimitExceededResponse } from "@/lib/server/rate-limit";
+import { readBoundedJsonObject, sanitizePromptInput } from "@/lib/server/safe-json";
 import { invokeGeminiAudioJsonSkill } from "@/lib/ai/skills/provider";
 import {
   SHADOWING_COACH_SKILL,
@@ -15,6 +16,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_AUDIO_BYTES = 6 * 1024 * 1024; // 6 MB cap for single-turn shadowing clips
+const ALLOWED_LEVELS = new Set(["a1", "a2", "b1", "b2", "c1"]);
+
+function normalizeShadowingLevel(raw: unknown): string {
+  const lower = typeof raw === "string" ? raw.trim().toLowerCase() : "b1";
+  return ALLOWED_LEVELS.has(lower) ? lower : "b1";
+}
 
 export async function POST(req: Request) {
   const auth = await requireVerifiedSession(req);
@@ -29,7 +36,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const contentType = req.headers.get("content-type") || "";
+    const contentType = (req.headers.get("content-type") || "").toLowerCase();
     let targetText = "";
     let clientTranscript = "";
     let level = "b1";
@@ -37,10 +44,28 @@ export async function POST(req: Request) {
     let audioMimeType = "audio/webm";
 
     if (contentType.includes("multipart/form-data")) {
-      const form = await req.formData();
-      targetText = String(form.get("targetText") || "").trim().slice(0, 600);
-      clientTranscript = String(form.get("clientTranscript") || "").trim().slice(0, 600);
-      level = String(form.get("level") || "b1").trim().toLowerCase().slice(0, 12);
+      const declaredLen = Number(req.headers.get("content-length") || "0");
+      if (Number.isFinite(declaredLen) && declaredLen > MAX_AUDIO_BYTES + 65_536) {
+        return NextResponse.json(
+          { ok: false, error: "Audio payload exceeds 6 MB limit. Please record a single turn." },
+          { status: 413 },
+        );
+      }
+
+      let form: FormData;
+      try {
+        form = await req.formData();
+      } catch {
+        return NextResponse.json(
+          { ok: false, error: "Malformed multipart form-data payload." },
+          { status: 400 },
+        );
+      }
+
+      targetText = sanitizePromptInput(form.get("targetText"), 600);
+      clientTranscript = sanitizePromptInput(form.get("clientTranscript"), 600);
+      level = normalizeShadowingLevel(form.get("level"));
+
       const audioEntry = form.get("audio");
       if (audioEntry && typeof audioEntry !== "string") {
         const blob = audioEntry as Blob;
@@ -57,14 +82,13 @@ export async function POST(req: Request) {
         }
       }
     } else {
-      const body = (await req.json()) as {
-        targetText?: string;
-        clientTranscript?: string;
-        level?: string;
-      };
-      targetText = String(body.targetText || "").trim().slice(0, 600);
-      clientTranscript = String(body.clientTranscript || "").trim().slice(0, 600);
-      level = String(body.level || "b1").trim().toLowerCase().slice(0, 12);
+      const parsed = await readBoundedJsonObject(req, 16_384);
+      if (parsed.response) return parsed.response;
+      const body = parsed.data;
+
+      targetText = sanitizePromptInput(body.targetText, 600);
+      clientTranscript = sanitizePromptInput(body.clientTranscript, 600);
+      level = normalizeShadowingLevel(body.level);
     }
 
     if (!targetText) {
@@ -91,7 +115,7 @@ export async function POST(req: Request) {
       ).catch(() => {});
     };
 
-    // 1. Native Multimodal Gemini German Phonetics Coach (uses configured serverEnv.geminiModel + strict timeout)
+    // 1. Native Multimodal Gemini German Phonetics Coach
     if (audioBuffer) {
       const prompt = buildShadowingPrompt({ targetText, level });
       const skillRes = await invokeGeminiAudioJsonSkill<{
@@ -109,7 +133,10 @@ export async function POST(req: Request) {
       });
 
       if (skillRes.ok && skillRes.data) {
-        const resolvedTranscript = (skillRes.data.transcript || clientTranscript || "").trim();
+        const resolvedTranscript = sanitizePromptInput(
+          skillRes.data.transcript || clientTranscript || "",
+          600,
+        );
         if (!resolvedTranscript) {
           return NextResponse.json(
             {
@@ -178,12 +205,9 @@ export async function POST(req: Request) {
       },
       coachingNotes: buildMistakeCoachingNotes(result.mistakeCodes),
     });
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      {
-        ok: false,
-        error: err instanceof Error ? err.message : "Shadowing evaluation failed.",
-      },
+      { ok: false, error: "Shadowing evaluation failed." },
       { status: 500 },
     );
   }

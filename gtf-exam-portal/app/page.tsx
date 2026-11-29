@@ -25,13 +25,13 @@ export default function HomePage() {
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <Link
               href="/dashboard"
-              className="inline-flex items-center justify-center rounded-xl bg-white px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-slate-950 shadow-sm hover:bg-slate-100 transition"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-white px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-slate-950 shadow-sm hover:bg-slate-100 transition"
             >
               Enter Student Hub
             </Link>
             <Link
               href="/login"
-              className="inline-flex items-center justify-center rounded-xl border border-white/30 bg-white/10 px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-white backdrop-blur-md transition hover:bg-white/20 hover:border-white/45"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/30 bg-white/10 px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-white backdrop-blur-md transition hover:bg-white/20 hover:border-white/45"
             >
               Log In
             </Link>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   AlertCircle,
   Ban,
@@ -15,14 +16,10 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
-import { AntiPiracyPdfViewer } from "@/components/AntiPiracyPdfViewer";
 import { AntiPiracyShield } from "@/components/AntiPiracyShield";
-import { FlashcardEngine } from "@/components/FlashcardEngine";
-import { HoerenShadowingStudio } from "@/components/HoerenShadowingStudio";
 import { MathText } from "@/components/MathText";
 import { ReaderAppNotice } from "@/components/ReaderAppNotice";
 import { WorkspaceSkeleton } from "@/components/WorkspaceStateCard";
-import { HOEREN_LAB_SCRIPTS } from "@/lib/hoeren-lab-scripts";
 import { useAuth } from "@/lib/auth-context";
 import { getActiveUserEmail } from "@/lib/client-storage";
 import { BRAND } from "@/lib/config";
@@ -32,8 +29,22 @@ import { classifyMistakeCodes } from "@/lib/mistake-dna/taxonomy";
 import { useIsNativeApp } from "@/lib/use-native-platform";
 import Link from "next/link";
 import type { WorkbookClientView, WorkbookContentType } from "@/lib/types";
-import { getCoreLabById, convertLabToWorkbook } from "@/lib/curriculum-labs";
 import { getComingSoonMeta } from "@/lib/coming-soon";
+
+const AntiPiracyPdfViewer = dynamic(
+  () => import("@/components/AntiPiracyPdfViewer").then((m) => m.AntiPiracyPdfViewer),
+  { ssr: false, loading: () => <WorkspaceSkeleton rows={3} label="Loading protected PDF…" /> },
+);
+
+const FlashcardEngine = dynamic(
+  () => import("@/components/FlashcardEngine").then((m) => m.FlashcardEngine),
+  { loading: () => <WorkspaceSkeleton rows={2} label="Loading flashcards…" /> },
+);
+
+const HoerenShadowingStudio = dynamic(
+  () => import("@/components/HoerenShadowingStudio").then((m) => m.HoerenShadowingStudio),
+  { loading: () => <WorkspaceSkeleton rows={2} label="Loading shadowing studio…" /> },
+);
 
 function isStudienkollegWorkbook(
   levelHint?: string,
@@ -194,36 +205,37 @@ function FocusedWorkbookWorkspaceInner({
     setLoading(true);
   }, [workbookId, levelHint, moduleHint]);
 
-  const resolveLocalLabFallback = useCallback(
-    (email: string): WorkbookClientView | null => {
-      const cleanId = decodeURIComponent(workbookId || "").trim();
-      const cleanLevel = (levelHint || "").toLowerCase().trim();
-      const coreLab = getCoreLabById(cleanId, cleanLevel || undefined);
-      if (!coreLab) return null;
-      const wb = convertLabToWorkbook(coreLab);
-      return {
-        ...wb,
-        unlocked: true,
-        viewerEmail: email,
-        isFree: true,
-        coverColor: wb.coverColor || "#0F172A",
-        priceEur: wb.priceEur || 0,
-        priceInr: wb.priceInr || 0,
-      };
-    },
-    [workbookId, levelHint],
-  );
+  const readCachedWorkbook = useCallback((): WorkbookClientView | null => {
+    if (typeof window === "undefined") return null;
+    try {
+      const cleanId = decodeURIComponent(workbookId || "").trim().toLowerCase();
+      const raw = sessionStorage.getItem(`gtf_wb_view_v3_${cleanId}`);
+      if (!raw) return null;
+      return JSON.parse(raw) as WorkbookClientView;
+    } catch {
+      return null;
+    }
+  }, [workbookId]);
 
   const fetchWorkbook = useCallback(
-    async (emailOverride?: string) => {
+    async (_emailOverride?: string) => {
       const seq = ++fetchSeqRef.current;
-      setLoading(true);
       setError(null);
 
-      const email = emailOverride || getActiveUserEmail();
       const cleanId = decodeURIComponent(workbookId || "").trim();
       const cleanLevel = (levelHint || "").toLowerCase().trim();
       const cleanModule = (moduleHint || "").toLowerCase().trim().replace(/^\d+-/, "");
+      const cacheKey = `gtf_wb_view_v3_${cleanId.toLowerCase()}`;
+
+      // 1. Instant session cache hit (<5ms on back/forward or offline revisit)
+      const cachedWb = readCachedWorkbook();
+      if (cachedWb) {
+        setWorkbook(cachedWb);
+        onWorkbookLoadedRef.current?.(cachedWb);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
 
       const candidateIds = Array.from(
         new Set(
@@ -246,7 +258,7 @@ function FocusedWorkbookWorkspaceInner({
         timeoutHandle = setTimeout(() => {
           controller.abort();
           resolve("TIMEOUT");
-        }, 3000);
+        }, 8000);
       });
 
       const fetchFromApi = async (): Promise<WorkbookClientView | null> => {
@@ -260,6 +272,11 @@ function FocusedWorkbookWorkspaceInner({
             if (res.ok) {
               const data = (await res.json()) as { workbook?: WorkbookClientView };
               if (data?.workbook) {
+                try {
+                  sessionStorage.setItem(cacheKey, JSON.stringify(data.workbook));
+                } catch {
+                  // ignore storage quota
+                }
                 return data.workbook;
               }
             }
@@ -270,49 +287,30 @@ function FocusedWorkbookWorkspaceInner({
         return null;
       };
 
-      const loadPipeline = async (): Promise<WorkbookClientView | null> => {
-        // 1. Built-in local Core Labs & 122-Säulen Grammar Pillars resolve instantly (<10ms, zero lag)
-        const localFallback = resolveLocalLabFallback(email);
-        if (localFallback) {
-          controller.abort();
-          return localFallback;
-        }
-
-        // 2. For catalog/PDF workbooks, load strictly via the authenticated server API
-        //    (Firestore `workbooks`/`materials` collections are server-only to protect answer keys).
-        const apiResult = await fetchFromApi();
-        if (apiResult) {
-          controller.abort();
-          return apiResult;
-        }
-
-        return null;
-      };
-
       try {
-        const raceResult = await Promise.race([loadPipeline(), hardTimeoutPromise]);
+        const raceResult = await Promise.race([fetchFromApi(), hardTimeoutPromise]);
         if (!isMountedRef.current || seq !== fetchSeqRef.current) return;
 
         if (raceResult === "TIMEOUT") {
-          const localFallback = resolveLocalLabFallback(email);
-          setWorkbook(localFallback);
-          if (!localFallback) {
-            setError("Zeitüberschreitung beim Laden. Bitte erneut versuchen.");
+          if (!cachedWb) {
+            setError("Zeitüberschreitung beim Laden (langsame Verbindung). Bitte erneut versuchen.");
           }
-          onWorkbookLoadedRef.current?.(localFallback);
-        } else {
+        } else if (raceResult) {
           setWorkbook(raceResult);
           onWorkbookLoadedRef.current?.(raceResult);
+        } else if (!cachedWb) {
+          setError(
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? "Offline — dieses Arbeitsheft wurde noch nicht auf diesem Gerät zwischengespeichert."
+              : "Material konnte derzeit nicht geladen werden. Bitte erneut versuchen.",
+          );
         }
       } catch (err) {
         if (!isMountedRef.current || seq !== fetchSeqRef.current) return;
         console.warn("[FocusedWorkbookWorkspace] Content query ended without match:", err);
-        const localFallback = resolveLocalLabFallback(email);
-        setWorkbook(localFallback);
-        if (!localFallback) {
+        if (!cachedWb) {
           setError("Material konnte derzeit nicht geladen werden.");
         }
-        onWorkbookLoadedRef.current?.(localFallback);
       } finally {
         if (timeoutHandle) clearTimeout(timeoutHandle);
         if (isMountedRef.current && seq === fetchSeqRef.current) {
@@ -320,19 +318,19 @@ function FocusedWorkbookWorkspaceInner({
         }
       }
     },
-    [workbookId, levelHint, moduleHint, resolveLocalLabFallback],
+    [workbookId, levelHint, moduleHint, readCachedWorkbook],
   );
 
-  // Hard 3-second UI watchdog so loading spinner can NEVER spin infinitely
+  // Hard 8.5-second UI watchdog so loading skeleton can NEVER stay stuck on 3G
   useEffect(() => {
     if (!loading) return;
     const watchdog = setTimeout(() => {
       if (!isMountedRef.current) return;
-      setWorkbook((prev) => prev ?? resolveLocalLabFallback(getActiveUserEmail()));
+      setWorkbook((prev) => prev ?? readCachedWorkbook());
       setLoading(false);
-    }, 3000);
+    }, 8500);
     return () => clearTimeout(watchdog);
-  }, [loading, workbookId, resolveLocalLabFallback]);
+  }, [loading, workbookId, readCachedWorkbook]);
 
   useEffect(() => {
     fetchWorkbook();
@@ -917,7 +915,7 @@ function FocusedWorkbookWorkspaceInner({
                   key={`wb-shadowing-${workbook.id}`}
                   audioSrc={activeAudioSrc}
                   turns={workbook.hoerenTranscript}
-                  announcement={HOEREN_LAB_SCRIPTS[workbook.id]?.announcement}
+                  announcement={workbook.audioAnnouncement}
                   levelHint={levelHint || workbook.level}
                   title={`${workbook.title} — Shadowing & Lückendiktat`}
                 />
