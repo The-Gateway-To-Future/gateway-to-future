@@ -24,6 +24,7 @@ import { useAuth } from "@/lib/auth-context";
 import { getActiveUserEmail } from "@/lib/client-storage";
 import { BRAND } from "@/lib/config";
 import { resolveProgressUid } from "@/lib/firebase/progress";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import { recordMistakeOccurrences } from "@/lib/mistake-dna/store";
 import { classifyMistakeCodes } from "@/lib/mistake-dna/taxonomy";
 import { useIsNativeApp } from "@/lib/use-native-platform";
@@ -361,11 +362,19 @@ function FocusedWorkbookWorkspaceInner({
   const feedWorkbookMistakesToDna = useCallback(
     (result: GradedWorkbookResponse) => {
       const uid = resolveProgressUid(user);
-      if (!uid || uid === "guest") return;
       const isHoeren =
         workbook?.contentType === "exam_hoeren" ||
         (workbook?.skill || "").toLowerCase() === "hoeren" ||
         (workbookId || "").toLowerCase().includes("hoeren");
+      void recordGamificationEvent(uid, {
+        type: "workbook_graded",
+        workbookId,
+        level: levelHint || workbook?.level,
+        module: moduleHint || workbook?.module,
+        percent: result.percent,
+        isHoeren,
+      });
+      if (!uid || uid === "guest") return;
       const source = isHoeren ? "hoeren" : "workbook";
       const occurrences = (result.items || [])
         .filter((it) => !it.isCorrect && Boolean((it.given || "").trim()))

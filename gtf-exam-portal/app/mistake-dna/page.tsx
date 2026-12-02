@@ -28,6 +28,7 @@ import {
 } from "@/components/WorkspaceStateCard";
 import { useAuth } from "@/lib/auth-context";
 import { resolveProgressUid } from "@/lib/firebase/progress";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import {
   buildDailyWeaknessDeck,
   computeMistakeRadar,
@@ -205,12 +206,22 @@ function MistakeDnaPageInner() {
       );
       setRecords(updated);
       setSyncedToCloud(ok);
+      void recordGamificationEvent(uid, {
+        type: "mistake_dna_review",
+        errorKey: currentCard.drill.errorKey,
+        quality,
+      });
     } finally {
       setSavingReview(false);
     }
 
     if (currentIndex + 1 >= deck.length) {
       setSessionComplete(true);
+      void recordGamificationEvent(uid, {
+        type: "mistake_dna_sprint_complete",
+        correctCount: sessionStats.correct,
+        totalCount: deck.length,
+      });
     } else {
       setCurrentIndex((i) => i + 1);
       setSelectedOption(null);

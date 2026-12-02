@@ -15,6 +15,7 @@ import {
 import { WebOnly } from "@/components/ReaderAppNotice";
 import { useAuth } from "@/lib/auth-context";
 import { resolveProgressUid } from "@/lib/firebase/progress";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import { recordMistakeOccurrences } from "@/lib/mistake-dna/store";
 import type { MistakeCode } from "@/lib/mistake-dna/taxonomy";
 import {
@@ -132,6 +133,12 @@ export function DiagnosticSnapshotFlow({
 
   const handleGenerateSnapshot = () => {
     setSubmitted(true);
+    void recordGamificationEvent(uid, {
+      type: "diagnostic_snapshot",
+      correctCount,
+      totalCount: SPOT_CHECKS.length,
+      goal,
+    });
     if (triggeredMistakeCodes.length > 0) {
       const occurrences = SPOT_CHECKS.filter(
         (q) => answers[q.id] && answers[q.id] !== q.correctId,

@@ -3,6 +3,7 @@ import { BRAND } from "@/lib/config";
 import { AuthProvider } from "@/lib/auth-context";
 import { CapacitorBridge } from "@/components/CapacitorBridge";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { MilestoneUnlockToast } from "@/components/MilestoneUnlockToast";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
 import "katex/dist/katex.min.css";
 import "./globals.css";
@@ -60,6 +61,7 @@ export default function RootLayout({
         <AuthProvider>
           <CapacitorBridge />
           <NetworkStatusBanner />
+          <MilestoneUnlockToast />
           {children}
         </AuthProvider>
         <CookieConsentBanner />

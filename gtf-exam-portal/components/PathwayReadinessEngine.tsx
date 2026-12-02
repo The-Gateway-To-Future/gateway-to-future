@@ -36,6 +36,7 @@ import {
   USER_PROGRESS_EVENT,
   type UserProgress,
 } from "@/lib/firebase/progress";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import {
   computeMistakeRadar,
   loadMistakeDna,
@@ -272,6 +273,12 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
       const res = await updateUserProgressWithStatus(uid, { completedSteps: nextSteps });
       setProgress(res.progress);
       setSyncedToCloud(res.syncedToCloud);
+      if (!exists) {
+        void recordGamificationEvent(uid, {
+          type: "pathway_milestone_checked",
+          stepId,
+        });
+      }
     } finally {
       setSavingMilestone(null);
     }

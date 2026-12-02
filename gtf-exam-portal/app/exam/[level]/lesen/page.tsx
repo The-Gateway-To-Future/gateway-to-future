@@ -26,6 +26,7 @@ import {
   type ExamMode,
 } from "@/lib/client-storage";
 import { isLevel, type Level } from "@/lib/config";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import type { ExamTest, LesenTeil, SprachbausteineTeil } from "@/lib/types";
 
 function LesenExamPageInner() {
@@ -304,6 +305,16 @@ function LesenExamPageInner() {
 
               <Link
                 href={`/exam/${level}/hoeren${testQuery}`}
+                onClick={() => {
+                  if (answeredLesenItems > 0) {
+                    void recordGamificationEvent(undefined, {
+                      type: "exam_module",
+                      section: "lesen",
+                      level,
+                      testId,
+                    });
+                  }
+                }}
                 className="relative z-10 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 text-white px-4 py-2 text-xs font-bold shadow-sm hover:bg-slate-800 transition cursor-pointer"
               >
                 <span>Weiter zu Modul 2: Hören</span>

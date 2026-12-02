@@ -7,9 +7,11 @@ import {
   CalendarCheck2,
   ClipboardCheck,
   Compass,
+  Flame,
   GraduationCap,
   Hospital,
   LogOut,
+  ShieldCheck,
   Terminal,
   User,
 } from "lucide-react";
@@ -22,6 +24,7 @@ import {
   USER_PROGRESS_EVENT,
   type UserProgress,
 } from "@/lib/firebase/progress";
+import { useGamification } from "@/lib/gamification/use-gamification";
 import { PwaRegistrar } from "./PwaRegistrar";
 import { useIsNativeApp } from "@/lib/use-native-platform";
 import type { DivisionId } from "@/lib/types";
@@ -45,6 +48,10 @@ export function Navbar({
   const [progress, setProgress] = useState<UserProgress | null>(null);
 
   const progressUid = resolveProgressUid(user);
+  const { view: gamificationView } = useGamification({
+    uidOverride: progressUid,
+    syncCloud: true,
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -94,6 +101,8 @@ export function Navbar({
   const isAusbildungOsActive =
     pathname === "/ausbildung-os" || pathname.startsWith("/ausbildung-os/");
   const isPlanActive = pathname === "/pathways" || pathname.startsWith("/pathways/");
+  const isMilestonesActive =
+    pathname === "/milestones" || pathname.startsWith("/milestones/");
   const isPricingActive = pathname === "/pricing" || pathname.startsWith("/pricing/");
   const isProfileActive = pathname === "/profile" || pathname.startsWith("/profile/");
 
@@ -109,7 +118,16 @@ export function Navbar({
     fachsprache_medizin: "Pflege",
   };
 
-  const streakFormatted = String(progress?.currentStreak ?? 1).padStart(2, "0");
+  const activeStreak = Math.max(
+    progress?.currentStreak ?? 1,
+    gamificationView?.summary.currentStreak ?? 1,
+  );
+  const activeLevel = gamificationView?.levelInfo.level ?? 1;
+  const hasFreeze = (gamificationView?.summary.streakFreezeAvailable ?? 0) > 0;
+  const showStreakPill =
+    isAuthenticated ||
+    pathname.startsWith("/milestones") ||
+    (gamificationView?.summary.xp ?? 0) > 0;
 
   return (
     <header
@@ -193,20 +211,37 @@ export function Navbar({
 
         {/* Right Action Controls & Auth Profile */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {showStreakPill && (
+            <Link
+              href="/milestones"
+              className={`inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full border px-2.5 sm:px-3 py-1 text-[11px] font-bold tracking-wide shrink-0 shadow-xs transition-colors ${
+                isMilestonesActive
+                  ? "border-[#060B16] bg-[#060B16] text-[#FFD166]"
+                  : "border-slate-200 bg-slate-950 text-white hover:border-slate-400"
+              }`}
+              title={`Streak ${activeStreak}d · Level ${activeLevel} (${gamificationView?.summary.xp ?? 0} XP)${
+                hasFreeze ? " · 1 Streak Freeze Armed" : ""
+              } — Open Milestones`}
+            >
+              <Flame className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+              <span className="tabular-nums whitespace-nowrap">{activeStreak}d</span>
+              <span className="text-white/30" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-[#FFD166] tabular-nums whitespace-nowrap">
+                Lvl {activeLevel}
+              </span>
+              {hasFreeze && (
+                <ShieldCheck
+                  className="hidden md:inline h-3 w-3 text-sky-300 shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+            </Link>
+          )}
+
           {isAuthenticated && (
             <>
-              {/* Streak Pill */}
-              <div
-                className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-950 shrink-0 shadow-xs"
-                title={`Daily Learning Streak · Last active: ${progress?.lastLoginDate || "Today"}`}
-              >
-                <span className="relative flex h-2 w-2 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
-                </span>
-                <span className="whitespace-nowrap">STREAK · {streakFormatted}D</span>
-              </div>
-
               {/* Dedicated My Plan / Roadmap Link */}
               <Link
                 href="/pathways"

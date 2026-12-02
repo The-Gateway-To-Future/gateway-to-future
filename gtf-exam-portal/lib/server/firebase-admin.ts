@@ -262,9 +262,17 @@ export async function deleteUserFirestoreRecords(params: {
         }
       }
 
-      // Delete owned user_progress & direct target docs
+      // Delete owned user_progress, gamification summary & direct target docs
       for (const sid of ownedStudentIds) {
         uniqueTargets.push({ collection: "user_progress", docId: sid });
+        await adminDb
+          .collection("users")
+          .doc(sid)
+          .collection("gamification")
+          .doc("summary")
+          .delete()
+          .catch(() => undefined);
+        deletedDocs.push(`users/${sid}/gamification/summary`);
       }
       const dedupedTargets = Array.from(
         new Map(uniqueTargets.map((t) => [`${t.collection}/${t.docId}`, t])).values(),

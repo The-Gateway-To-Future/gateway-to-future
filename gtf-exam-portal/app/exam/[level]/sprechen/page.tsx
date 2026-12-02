@@ -26,6 +26,7 @@ import {
   type ExamMode,
 } from "@/lib/client-storage";
 import { isLevel, type Level } from "@/lib/config";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import type { ExamTest, SprechenEvaluation, SprechenTeil } from "@/lib/types";
 
 function SprechenExamPageInner() {
@@ -328,6 +329,13 @@ function SprechenExamPageInner() {
         const next = { ...prev, [currentTeil.id]: ev };
         saveExamState(level, (st) => ({ ...st, sprechenEvaluations: next }), undefined, testId);
         return next;
+      });
+      void recordGamificationEvent(undefined, {
+        type: "exam_module",
+        section: "sprechen",
+        level,
+        testId,
+        score: ev.score,
       });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Netzwerkfehler");

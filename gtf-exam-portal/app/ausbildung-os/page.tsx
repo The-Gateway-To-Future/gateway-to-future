@@ -35,6 +35,7 @@ import {
   USER_PROGRESS_EVENT,
   type UserProgress,
 } from "@/lib/firebase/progress";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import {
   BewerbungsmappeBuilder,
   type BewerbungGermanLevel,
@@ -416,6 +417,12 @@ export default function AusbildungOsPage() {
           completedSteps: nextSteps,
         });
         setSyncState(syncedToCloud ? "synced" : "local");
+        if (!isCurrentlyChecked) {
+          void recordGamificationEvent(effectiveUid, {
+            type: "pathway_milestone_checked",
+            stepId,
+          });
+        }
       })
       .catch(() => {
         setSyncState("local");

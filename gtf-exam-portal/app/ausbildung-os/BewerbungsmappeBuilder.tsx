@@ -12,6 +12,7 @@ import {
   Sparkles,
   User,
 } from "lucide-react";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import { downloadOrShareBewerbungsmappePdf } from "@/lib/pdf/export-bewerbungsmappe-pdf";
 
 export type BewerbungGermanLevel = "None" | "A1" | "A2" | "B1" | "B2";
@@ -646,10 +647,20 @@ export function BewerbungsmappeBuilder({
           ? `Shared ${result.filename} (2-page DIN 5008 PDF)`
           : `Saved ${result.filename} (2-page DIN 5008 PDF)`,
       );
+      void recordGamificationEvent(undefined, {
+        type: "bewerbungsmappe_pdf_export",
+        targetField,
+        germanLevel,
+      });
     } catch {
       // Fallback to native browser print only if canvas export fails
       if (typeof window !== "undefined" && typeof window.print === "function") {
         window.print();
+        void recordGamificationEvent(undefined, {
+          type: "bewerbungsmappe_pdf_export",
+          targetField,
+          germanLevel,
+        });
       }
     } finally {
       setExportingPdf(false);
@@ -667,6 +678,11 @@ export function BewerbungsmappeBuilder({
     }
     if (typeof window !== "undefined") {
       window.print();
+      void recordGamificationEvent(undefined, {
+        type: "bewerbungsmappe_pdf_export",
+        targetField,
+        germanLevel,
+      });
     }
   };
 

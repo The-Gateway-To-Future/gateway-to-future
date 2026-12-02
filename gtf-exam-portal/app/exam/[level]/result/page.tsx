@@ -27,6 +27,7 @@ import {
 } from "@/lib/client-storage";
 import { SECTION_META, isLevel, type Level, type SectionKey } from "@/lib/config";
 import { resolveProgressUid } from "@/lib/firebase/progress";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import { loadMistakeDna } from "@/lib/mistake-dna/store";
 import { MISTAKE_TAXONOMY } from "@/lib/mistake-dna/taxonomy";
 import type { ExamResult } from "@/lib/types";
@@ -77,6 +78,14 @@ function ExamResultPageInner() {
         setResult(data.result);
         // Refresh local Mistake-DNA cache from cloud so Dashboard Radar reflects this exam immediately
         const uid = resolveProgressUid(user);
+        void recordGamificationEvent(uid, {
+          type: "exam_result",
+          level,
+          testId,
+          attemptId: data.result.attemptId || attemptKey,
+          overallPercent: data.result.overallPercent,
+          passed: data.result.passed,
+        });
         if (uid && uid !== "guest") {
           void loadMistakeDna(uid);
         }

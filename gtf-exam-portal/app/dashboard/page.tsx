@@ -10,6 +10,7 @@ import {
   type ActiveCefrLevel,
 } from "@/components/StudentHubHeroSlider";
 import { SubdivisionCard } from "@/components/SubdivisionCard";
+import { GamificationHubCard } from "@/components/GamificationHubCard";
 import { PathwayReadinessEngine } from "@/components/PathwayReadinessEngine";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 
@@ -99,6 +100,9 @@ export default function DashboardHubPage() {
           activeLevel={activeCefrLevel}
           isAuthenticated={isAuthenticated}
         />
+
+        {/* Daily Goal Ring, 3 Rotating Daily Quests, Level XP & Milestones Unlocked */}
+        <GamificationHubCard uid={progressUid} />
 
         {/* Level 1: The 3 Core Divisions — Positioned Immediately Above the Fold on Mobile & Desktop */}
         <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-5 pb-6 sm:pt-8 sm:pb-9 space-y-4 sm:space-y-6">

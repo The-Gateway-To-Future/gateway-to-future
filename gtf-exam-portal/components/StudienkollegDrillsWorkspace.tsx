@@ -17,6 +17,7 @@ import {
 import { MathText } from "@/components/MathText";
 import { useAuth } from "@/lib/auth-context";
 import { resolveProgressUid } from "@/lib/firebase/progress";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import { recordMistakeOccurrences } from "@/lib/mistake-dna/store";
 import {
   STUDIENKOLLEG_CTESTS,
@@ -243,6 +244,20 @@ export function StudienkollegDrillsWorkspace() {
   const handleGradeCTest = () => {
     setCtestGraded(true);
     const uid = resolveProgressUid(user);
+    const normTrack = activeCTest.trackLabel.toLowerCase().startsWith("m")
+      ? "m_kurs"
+      : activeCTest.trackLabel.toLowerCase().startsWith("w")
+        ? "w_kurs"
+        : activeCTest.trackLabel.toLowerCase().startsWith("g")
+          ? "g_kurs"
+          : "t_kurs";
+    void recordGamificationEvent(uid, {
+      type: "stk_ctest",
+      ctestId: activeCTest.id,
+      track: normTrack,
+      percent: ctestScore.percent,
+      passed: ctestScore.passed,
+    });
     if (uid && uid !== "guest") {
       const misses = ctestGaps
         .filter((g) => !gradeCTestGap(ctestInputs[g.id] || "", g.missing))
@@ -716,7 +731,18 @@ export function StudienkollegDrillsWorkspace() {
                   {!mathGraded && (
                     <button
                       type="button"
-                      onClick={() => setMathGraded(true)}
+                      onClick={() => {
+                        setMathGraded(true);
+                        const solvedIds = visibleMathQuestions
+                          .filter((q) => isStkMathAnswerCorrect(mathAnswers[q.id] || "", q))
+                          .map((q) => q.id);
+                        void recordGamificationEvent(resolveProgressUid(user), {
+                          type: "stk_math_sprint",
+                          solvedQuestionIds: solvedIds,
+                          track: mathTrackFilter,
+                          percent: mathScore.percent,
+                        });
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition cursor-pointer"
                     >
                       <Sparkles className="h-3.5 w-3.5" />

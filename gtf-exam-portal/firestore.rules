@@ -69,6 +69,31 @@ rules_version = '2';
 //   - mastered: bool (required, whether weak spot reached SM-2 mastery threshold)
 //   - updatedAt: string (required, ISO 8601 date string)
 //
+// Collection: users/{uid}/gamification/{docId}
+// Document ID: {docId} (Singleton summary document where docId == 'summary')
+// Access: Authenticated owner (`isOwner(uid)`) or GTF Admin (`isAdmin()`) only; supports GDPR Art. 17 self-erasure.
+// Fields:
+//   - uid: string (required, immutable on update, matches path {uid}, 1-100 characters)
+//   - xp: int (required, cumulative XP points, bounds: 0 - 1000000)
+//   - level: int (required, student gamification level, bounds: 1 - 50)
+//   - weeklyXp: int (required, weekly XP points, bounds: 0 - 100000)
+//   - weekKey: string (required, ISO week identifier YYYY-Www, 7-10 characters, matches ^[0-9]{4}-W[0-9]{2}$)
+//   - currentStreak: int (required, active daily learning streak, bounds: 0 - 10000)
+//   - longestStreak: int (required, all-time longest daily streak, bounds: 0 - 10000)
+//   - lastActiveDate: string (required, format YYYY-MM-DD, 10 characters)
+//   - streakFreezeAvailable: int (required, available streak freeze count, bounds: 0 - 1)
+//   - lastFreezeUsedDate: string (required, '' or format YYYY-MM-DD, 10 characters)
+//   - streakFreezeMilestone: int (required, last streak milestone granting a freeze, bounds: 0 - 10000)
+//   - dailyDate: string (required, active daily quest date format YYYY-MM-DD, 10 characters)
+//   - dailyQuestProgress: map (required, daily quest progress counters, max 25 keys)
+//   - completedDailyQuests: list (required, completed daily quest IDs, max 10 items)
+//   - dailyBonusClaimed: bool (required, whether daily quest completion bonus was claimed)
+//   - unlockedMilestones: list (required, unlocked milestone/badge IDs, max 100 items)
+//   - counters: map (required, lifetime activity counters, max 50 keys)
+//   - completedIds: list (required, deduplicated completed activity IDs, max 500 items)
+//   - subdivisionSignals: map (required, per-subdivision engagement signals, max 50 keys)
+//   - updatedAt: string (required, ISO 8601 date string)
+//
 // Collection: entitlements
 // Document ID: {uid} (Canonical Firebase Auth UID or server-keyed identifier)
 // Access: Server-managed (Firebase Admin SDK) / GTF Admins write-only; owner read-only (`get`).
@@ -472,6 +497,94 @@ service cloud.firestore {
     }
 
     // ===============================================================
+    // Domain Validator: users/{uid}/gamification/{docId}
+    // ===============================================================
+
+    function isValidGamificationSummarySchema(data, docUid) {
+      let allowedFields = [
+        'uid',
+        'xp',
+        'level',
+        'weeklyXp',
+        'weekKey',
+        'currentStreak',
+        'longestStreak',
+        'lastActiveDate',
+        'streakFreezeAvailable',
+        'lastFreezeUsedDate',
+        'streakFreezeMilestone',
+        'dailyDate',
+        'dailyQuestProgress',
+        'completedDailyQuests',
+        'dailyBonusClaimed',
+        'unlockedMilestones',
+        'counters',
+        'completedIds',
+        'subdivisionSignals',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, allowedFields) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             data.uid is string &&
+             data.uid == docUid &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 100 &&
+             data.xp is int &&
+             0 <= data.xp &&
+             data.xp <= 1000000 &&
+             data.level is int &&
+             1 <= data.level &&
+             data.level <= 50 &&
+             data.weeklyXp is int &&
+             0 <= data.weeklyXp &&
+             data.weeklyXp <= 100000 &&
+             data.weekKey is string &&
+             data.weekKey.size() >= 7 &&
+             data.weekKey.size() <= 10 &&
+             data.weekKey.matches('^[0-9]{4}-W[0-9]{2}$') &&
+             data.currentStreak is int &&
+             0 <= data.currentStreak &&
+             data.currentStreak <= 10000 &&
+             data.longestStreak is int &&
+             0 <= data.longestStreak &&
+             data.longestStreak <= 10000 &&
+             data.lastActiveDate is string &&
+             data.lastActiveDate.size() == 10 &&
+             data.lastActiveDate.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$') &&
+             data.streakFreezeAvailable is int &&
+             0 <= data.streakFreezeAvailable &&
+             data.streakFreezeAvailable <= 1 &&
+             data.lastFreezeUsedDate is string &&
+             (
+               data.lastFreezeUsedDate == '' ||
+               (
+                 data.lastFreezeUsedDate.size() == 10 &&
+                 data.lastFreezeUsedDate.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+               )
+             ) &&
+             data.streakFreezeMilestone is int &&
+             0 <= data.streakFreezeMilestone &&
+             data.streakFreezeMilestone <= 10000 &&
+             data.dailyDate is string &&
+             data.dailyDate.size() == 10 &&
+             data.dailyDate.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$') &&
+             data.dailyQuestProgress is map &&
+             data.dailyQuestProgress.keys().size() <= 25 &&
+             data.completedDailyQuests is list &&
+             data.completedDailyQuests.size() <= 10 &&
+             data.dailyBonusClaimed is bool &&
+             data.unlockedMilestones is list &&
+             data.unlockedMilestones.size() <= 100 &&
+             data.counters is map &&
+             data.counters.keys().size() <= 50 &&
+             data.completedIds is list &&
+             data.completedIds.size() <= 500 &&
+             data.subdivisionSignals is map &&
+             data.subdivisionSignals.keys().size() <= 50 &&
+             isValidDateString(data.updatedAt);
+    }
+
+    // ===============================================================
     // Collection: user_progress/{uid}
     // ===============================================================
     match /user_progress/{uid} {
@@ -520,6 +633,33 @@ service cloud.firestore {
         areImmutableFieldsUnchanged(['uid', 'errorKey']) &&
         request.resource.data.uid == resource.data.uid &&
         request.resource.data.errorKey == resource.data.errorKey;
+
+      // Self-deletion enabled for authenticated owner (GDPR Art. 17 erasure) or GTF Admin
+      allow delete: if isAuthenticated() && (isOwner(uid) || isAdmin());
+    }
+
+    // ===============================================================
+    // Subcollection: users/{uid}/gamification/{docId}
+    // ===============================================================
+    match /users/{uid}/gamification/{docId} {
+      // Strictly authenticated owner or GTF Admin (path-scoped to uid; no cross-user access)
+      allow get, list: if isAuthenticated() && (isOwner(uid) || isAdmin());
+
+      // Gamification summary creation: Authenticated owner or admin, singleton docId == 'summary', strict schema
+      allow create: if isAuthenticated() &&
+        (isOwner(uid) || isAdmin()) &&
+        (uidUnchanged() || isAdmin()) &&
+        docId == 'summary' &&
+        isValidGamificationSummarySchema(request.resource.data, uid);
+
+      // Gamification summary updates: Authenticated owner or admin, singleton docId == 'summary', strict schema, immutable uid
+      allow update: if isAuthenticated() &&
+        (isOwner(uid) || isAdmin()) &&
+        docId == 'summary' &&
+        isValidGamificationSummarySchema(request.resource.data, uid) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid']) &&
+        request.resource.data.uid == resource.data.uid;
 
       // Self-deletion enabled for authenticated owner (GDPR Art. 17 erasure) or GTF Admin
       allow delete: if isAuthenticated() && (isOwner(uid) || isAdmin());

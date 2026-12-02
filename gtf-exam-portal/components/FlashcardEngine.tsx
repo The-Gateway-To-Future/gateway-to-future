@@ -18,6 +18,7 @@ import {
   Sparkles,
   Volume2,
 } from "lucide-react";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import type { FlashcardDeckItem } from "@/lib/types";
 
 export type { FlashcardDeckItem };
@@ -488,9 +489,24 @@ function FlashcardEngineInner({
     const activeAllIds = Object.keys(updated).filter((id) => updated[id]);
     onToggleMasteredCard?.(currentCard.id, activeAllIds);
 
+    if (nextState) {
+      void recordGamificationEvent(undefined, {
+        type: "flashcard_mastered",
+        cardId: currentCard.id,
+        level: resolvedTrackKey,
+      });
+    }
+
     const newMasteredCount = allDeckCards.filter((c) => Boolean(updated[c.id])).length;
-    if (nextState && newMasteredCount === allDeckCards.length && onCompleteDeck) {
-      onCompleteDeck();
+    if (nextState && newMasteredCount === allDeckCards.length) {
+      void recordGamificationEvent(undefined, {
+        type: "flashcard_deck_completed",
+        deckTitle: activeOption?.title || title,
+        level: resolvedTrackKey,
+      });
+      if (onCompleteDeck) {
+        onCompleteDeck();
+      }
     }
 
     setIsFlipped(false);

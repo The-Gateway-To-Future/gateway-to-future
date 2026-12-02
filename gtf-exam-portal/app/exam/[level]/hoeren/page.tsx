@@ -31,6 +31,7 @@ import {
   type ExamMode,
 } from "@/lib/client-storage";
 import { isLevel, type Level } from "@/lib/config";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import type { ExamTest, HoerenTeil } from "@/lib/types";
 
 function formatAudioTime(sec: number): string {
@@ -626,6 +627,16 @@ function HoerenExamPageInner() {
 
               <Link
                 href={`/exam/${level}/schreiben${testQuery}`}
+                onClick={() => {
+                  if (answeredInSection > 0) {
+                    void recordGamificationEvent(undefined, {
+                      type: "exam_module",
+                      section: "hoeren",
+                      level,
+                      testId,
+                    });
+                  }
+                }}
                 className="relative z-10 inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 text-white px-5 py-3 text-xs sm:text-sm font-bold shadow-sm hover:bg-slate-800 transition cursor-pointer"
               >
                 <span>Weiter zu Modul 3: Schreiben</span>

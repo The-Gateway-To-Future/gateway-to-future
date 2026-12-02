@@ -20,6 +20,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { getHoerenComprehensionGuide } from "@/lib/content-expansion/hoeren-comprehension";
 import { resolveProgressUid } from "@/lib/firebase/progress";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import {
   buildClozeDictationTurns,
   detectPhoneticFocusPoints,
@@ -344,6 +345,11 @@ export function HoerenShadowingStudio({
       }
 
       setShadowResult(data);
+      void recordGamificationEvent(uid, {
+        type: "hoeren_shadowing",
+        level: levelHint,
+        accuracyScore: data.accuracyScore,
+      });
 
       if (
         uid &&
@@ -387,6 +393,11 @@ export function HoerenShadowingStudio({
 
   const handleGradeCloze = () => {
     setClozeGraded(true);
+    void recordGamificationEvent(uid, {
+      type: "hoeren_dictation",
+      level: levelHint,
+      percent: clozeScore.percent,
+    });
     if (uid && uid !== "gtf-guest-candidate") {
       const missed = allClozeBlanks
         .filter((it) => !gradeClozeBlank(clozeInputs[it.blank.id] || "", it.blank.answer))

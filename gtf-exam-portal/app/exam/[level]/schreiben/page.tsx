@@ -23,6 +23,7 @@ import {
   type ExamMode,
 } from "@/lib/client-storage";
 import { isLevel, type Level } from "@/lib/config";
+import { recordGamificationEvent } from "@/lib/gamification/store";
 import type { ExamTest, SchreibenEvaluation, SchreibenTask } from "@/lib/types";
 
 const UMLAUTS = ["ä", "ö", "ü", "Ä", "Ö", "Ü", "ß"] as const;
@@ -205,6 +206,13 @@ function SchreibenExamPageInner() {
         const next = { ...prev, [currentTask.id]: ev };
         saveExamState(level, (st) => ({ ...st, schreibenEvaluations: next }), undefined, testId);
         return next;
+      });
+      void recordGamificationEvent(undefined, {
+        type: "exam_module",
+        section: "schreiben",
+        level,
+        testId,
+        score: ev.score,
       });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Netzwerkfehler");
