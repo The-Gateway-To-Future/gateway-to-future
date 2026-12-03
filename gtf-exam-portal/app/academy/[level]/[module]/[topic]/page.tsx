@@ -27,6 +27,7 @@ import {
   type SubdivisionTopicItem,
 } from "@/lib/subdivisions-meta";
 import { getComingSoonMeta } from "@/lib/coming-soon";
+import { setPreferredLevel } from "@/lib/preferred-level";
 import { isNativeCapacitorApp } from "@/lib/use-native-platform";
 import type { FlashcardDeckItem, WorkbookClientView } from "@/lib/types";
 
@@ -78,6 +79,11 @@ export default function AcademyTopicWorkspacePage() {
   useEffect(() => {
     setWorkbookMeta(null);
   }, [rawLevel, rawModule, rawTopic]);
+
+  // Deep links into a topic also count as the student's active CEFR level.
+  useEffect(() => {
+    setPreferredLevel(info.levelKey, { uid: user?.firebaseUid });
+  }, [info.levelKey, user?.firebaseUid]);
 
   useEffect(() => {
     let active = true;

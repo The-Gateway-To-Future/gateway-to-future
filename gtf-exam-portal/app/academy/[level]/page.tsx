@@ -8,6 +8,7 @@ import { Navbar } from "@/components/Navbar";
 import { BreadcrumbHeader, resolveHeaderImage } from "@/components/BreadcrumbHeader";
 import { SubdivisionCard } from "@/components/SubdivisionCard";
 import { CompactTopicList } from "@/components/CompactTopicRow";
+import { CefrLevelSwitcher } from "@/components/CefrLevelSwitcher";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { WorkspaceSkeleton } from "@/components/WorkspaceStateCard";
 import { useAuth } from "@/lib/auth-context";
@@ -129,6 +130,8 @@ export default function AcademyLevelSubdivisionsPage() {
             ) : undefined
           }
         />
+
+        <CefrLevelSwitcher currentLevel={info.levelKey} />
 
         {/* Core 4 Subdivision Folders */}
         <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-5 pb-10 sm:py-9 space-y-5 sm:space-y-7">

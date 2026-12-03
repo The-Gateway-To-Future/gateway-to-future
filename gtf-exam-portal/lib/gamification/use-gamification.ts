@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { resolveProgressUid, USER_PROGRESS_EVENT } from "@/lib/firebase/progress";
 import { MISTAKE_DNA_EVENT } from "@/lib/mistake-dna/store";
+import { PREFERRED_LEVEL_EVENT } from "@/lib/preferred-level";
 import {
   GTF_GAMIFICATION_EVENT,
   getLocalGamificationView,
@@ -73,12 +74,14 @@ export function useGamification(options?: {
     window.addEventListener(GTF_GAMIFICATION_EVENT, onGamificationUpdated);
     window.addEventListener(USER_PROGRESS_EVENT, refreshLocal);
     window.addEventListener(MISTAKE_DNA_EVENT, refreshLocal);
+    window.addEventListener(PREFERRED_LEVEL_EVENT, refreshLocal);
 
     return () => {
       active = false;
       window.removeEventListener(GTF_GAMIFICATION_EVENT, onGamificationUpdated);
       window.removeEventListener(USER_PROGRESS_EVENT, refreshLocal);
       window.removeEventListener(MISTAKE_DNA_EVENT, refreshLocal);
+      window.removeEventListener(PREFERRED_LEVEL_EVENT, refreshLocal);
     };
   }, [uid, user?.course, syncCloud]);
 

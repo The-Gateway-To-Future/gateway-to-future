@@ -12,6 +12,8 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { getAcademyHref } from "@/lib/preferred-level";
+import { usePreferredLevel } from "@/lib/use-preferred-level";
 
 interface BottomNavigationBarProps {
   onEmailChange?: (newEmail: string) => void;
@@ -21,6 +23,7 @@ export function BottomNavigationBar({}: BottomNavigationBarProps = {}) {
   const rawPathname = usePathname();
   const pathname = rawPathname || "";
   const { user, isAuthenticated } = useAuth();
+  const preferredLevel = usePreferredLevel();
 
   // If inside an active exam session (lesen, hoeren, schreiben, sprechen), hide the bottom nav completely (Focus Mode)
   if (pathname.includes("/exam/") && !pathname.endsWith("/result")) {
@@ -49,7 +52,7 @@ export function BottomNavigationBar({}: BottomNavigationBarProps = {}) {
       id: "academy",
       label: "Academy",
       icon: GraduationCap,
-      href: "/academy",
+      href: getAcademyHref(preferredLevel),
       isActive: isAcademy,
     },
     {

@@ -24,44 +24,33 @@ const DiagnosticSnapshotFlow = dynamic(
   { ssr: false },
 );
 import { useAuth } from "@/lib/auth-context";
-import { BRAND } from "@/lib/config";
+import { BRAND, LEVEL_META } from "@/lib/config";
 import {
   getUserProgress,
   resolveProgressUid,
   USER_PROGRESS_EVENT,
   type UserProgress,
 } from "@/lib/firebase/progress";
+import {
+  adoptPreferredLevelFromSteps,
+  getAcademyHref,
+  resolvePreferredLevel,
+  withoutPreferenceMarkers,
+} from "@/lib/preferred-level";
+import { usePreferredLevel } from "@/lib/use-preferred-level";
 
-function resolveActiveCefrLevel(
-  course?: string,
-  completedSteps?: string[],
-): ActiveCefrLevel {
-  const normCourse = (course || "").trim().toLowerCase();
-  if (
-    normCourse === "a1" ||
-    normCourse === "a2" ||
-    normCourse === "b1" ||
-    normCourse === "b2" ||
-    normCourse === "c1"
-  ) {
-    return normCourse;
-  }
-
-  if (Array.isArray(completedSteps) && completedSteps.length > 0) {
-    const joined = completedSteps.join(" ").toLowerCase();
-    if (joined.includes("c1-")) return "c1";
-    if (joined.includes("b2-")) return "b2";
-    if (joined.includes("b1-")) return "b1";
-    if (joined.includes("a2-")) return "a2";
-    if (joined.includes("a1-")) return "a1";
-  }
-
-  return "b1";
-}
+const LEVEL_RESUME_BADGE: Record<ActiveCefrLevel, string> = {
+  a1: "START DEUTSCH 1",
+  a2: "ELEMENTAR A2",
+  b1: "VISA & AUSBILDUNG",
+  b2: "122 SÄULEN · B2",
+  c1: "TELC C1 HOCHSCHULE",
+};
 
 export default function DashboardHubPage() {
   const { user, isAuthenticated } = useAuth();
   const [progress, setProgress] = useState<UserProgress | null>(null);
+  const preferredLevel = usePreferredLevel();
 
   const progressUid = resolveProgressUid(user);
   const studentDisplayName =
@@ -72,7 +61,9 @@ export default function DashboardHubPage() {
   useEffect(() => {
     let active = true;
     getUserProgress(progressUid).then((data) => {
-      if (active) setProgress(data);
+      if (!active) return;
+      setProgress(data);
+      adoptPreferredLevelFromSteps(data?.completedSteps);
     });
 
     const onUpdate = (ev: Event) => {
@@ -89,9 +80,21 @@ export default function DashboardHubPage() {
     };
   }, [progressUid]);
 
-  const activeCefrLevel = useMemo(
-    () => resolveActiveCefrLevel(user?.course, progress?.completedSteps),
-    [user?.course, progress?.completedSteps],
+  // Student's explicit choice wins; otherwise synced marker → profile course → highest level → A1.
+  const activeCefrLevel: ActiveCefrLevel = useMemo(
+    () =>
+      preferredLevel ||
+      resolvePreferredLevel({
+        course: user?.course,
+        completedSteps: progress?.completedSteps,
+        skipLocal: true,
+      }),
+    [preferredLevel, user?.course, progress?.completedSteps],
+  );
+  const activeLevelMeta = LEVEL_META[activeCefrLevel];
+  const realCompletedSteps = useMemo(
+    () => withoutPreferenceMarkers(progress?.completedSteps),
+    [progress?.completedSteps],
   );
 
   return (
@@ -102,7 +105,7 @@ export default function DashboardHubPage() {
         <StudentHubHeroSlider
           studentDisplayName={studentDisplayName}
           streakCount={progress?.currentStreak ?? 1}
-          completedStepsCount={progress?.completedSteps?.length ?? 0}
+          completedStepsCount={realCompletedSteps.length}
           masteredCardsCount={progress?.masteredFlashcards?.length ?? 0}
           activeLevel={activeCefrLevel}
           isAuthenticated={isAuthenticated}
@@ -132,7 +135,7 @@ export default function DashboardHubPage() {
               indexLabel="01 · LANGUAGE"
               title="German Language Academy"
               subtitle="Master A1 through C1 German with focused flashcard decks, 122 Säulen & C1 Hochschule grammar dossiers, studio Hören labs, and Goethe/telc Modelltests."
-              href="/academy"
+              href={getAcademyHref(preferredLevel)}
               ctaLabel="Open Academy"
               theme="academy"
               accentTone="amber"
@@ -203,15 +206,15 @@ export default function DashboardHubPage() {
             />
 
             <SubdivisionCard
-              indexLabel="RECOMMENDED · B1"
-              title="Resume Track: B1 Mittelstufe"
-              subtitle="Continue directly into the B1 subdivision folder grid — Vocabulary, 122 Säulen Grammar, Hören & Lesen Lab, and Official Modelltests."
-              href="/academy/b1"
-              ctaLabel="Open B1 Folder"
+              indexLabel={`RECOMMENDED · ${activeLevelMeta.label}`}
+              title={`Resume Track: ${activeLevelMeta.label} ${activeLevelMeta.cefr}`}
+              subtitle={`Continue directly into the ${activeLevelMeta.label} subdivision folder grid — Vocabulary, Grammar, Hören & Lesen Lab, and Official Modelltests.`}
+              href={`/academy/${activeCefrLevel}`}
+              ctaLabel={`Open ${activeLevelMeta.label} Folder`}
               theme="academy"
               accentTone="amber"
-              imageUrl={HEADER_IMAGES.b1}
-              badge="VISA & AUSBILDUNG"
+              imageUrl={HEADER_IMAGES[activeCefrLevel]}
+              badge={LEVEL_RESUME_BADGE[activeCefrLevel]}
               aspectClassName="min-h-[210px] sm:min-h-[230px]"
             />
           </div>

@@ -7,6 +7,7 @@ import { Ban } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { BreadcrumbHeader, resolveHeaderImage } from "@/components/BreadcrumbHeader";
 import { CompactTopicList } from "@/components/CompactTopicRow";
+import { CefrLevelSwitcher } from "@/components/CefrLevelSwitcher";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import {
   WorkspaceEmptyState,
@@ -41,6 +42,7 @@ export default function AcademySubdivisionTopicIndexPage() {
   const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
+    setTopics([]);
     setLoaded(false);
     setLoadError(null);
 
@@ -137,6 +139,8 @@ export default function AcademySubdivisionTopicIndexPage() {
             ) : undefined
           }
         />
+
+        <CefrLevelSwitcher currentLevel={info.levelKey} moduleSlug={moduleSlug} />
 
         <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-5 pb-10 sm:py-8 space-y-4 sm:space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 pb-3">

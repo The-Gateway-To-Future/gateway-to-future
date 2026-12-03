@@ -3,6 +3,7 @@ import { Navbar } from "@/components/Navbar";
 import { BreadcrumbHeader, HEADER_IMAGES, resolveHeaderImage } from "@/components/BreadcrumbHeader";
 import { SubdivisionCard, type SubdivisionAccentTone } from "@/components/SubdivisionCard";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
+import { PreferredLevelRedirect } from "@/components/CefrLevelSwitcher";
 import { BRAND, CEFR_LEVELS, LEVEL_META, type CefrLevel } from "@/lib/config";
 
 const LEVEL_CARDS: {
@@ -55,6 +56,7 @@ export default function AcademyPage() {
       <Navbar activeDivision="sprachakademie" />
 
       <main className="flex-1 pb-24 lg:pb-12">
+        <PreferredLevelRedirect />
         <BreadcrumbHeader
           breadcrumbs={[
             { label: "Home", href: "/dashboard" },

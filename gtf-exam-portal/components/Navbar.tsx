@@ -19,6 +19,11 @@ import { BRAND, DIVISIONS, DIVISION_META } from "@/lib/config";
 import { useAuth } from "@/lib/auth-context";
 import { setActiveDivision } from "@/lib/client-storage";
 import {
+  adoptPreferredLevelFromSteps,
+  getAcademyHref,
+  getPreferredLevel,
+} from "@/lib/preferred-level";
+import {
   getUserProgress,
   resolveProgressUid,
   USER_PROGRESS_EVENT,
@@ -57,6 +62,8 @@ export function Navbar({
     let mounted = true;
     getUserProgress(progressUid).then((prog) => {
       if (mounted) setProgress(prog);
+      // Cross-device: adopt the cloud-synced CEFR choice on a fresh device.
+      if (mounted) adoptPreferredLevelFromSteps(prog?.completedSteps);
     });
 
     const onProgressUpdate = (ev: Event) => {
@@ -81,7 +88,8 @@ export function Navbar({
     setActiveDivision(divId);
     onSelectDivision?.(divId);
     const targetRoute: Record<DivisionId, string> = {
-      sprachakademie: "/academy",
+      // Remember the student's CEFR level — never bounce back to A1 / the picker.
+      sprachakademie: getAcademyHref(getPreferredLevel()),
       studienkolleg: "/studienkolleg",
       fachsprache_medizin: "/pflege",
     };

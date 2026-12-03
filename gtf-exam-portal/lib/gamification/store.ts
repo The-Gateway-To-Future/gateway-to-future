@@ -20,6 +20,7 @@ import {
   type UserProgress,
 } from "@/lib/firebase/progress";
 import { computeMistakeRadar, readLocalMistakeDna } from "@/lib/mistake-dna/store";
+import { getPreferredLevel } from "@/lib/preferred-level";
 import { computePathwayReadiness, resolveActivePathwayTrack } from "@/lib/pathway-readiness";
 import {
   DAILY_QUEST_SWEEP_BONUS_XP,
@@ -881,14 +882,16 @@ export function buildGamificationViewModel(
   );
 
   const normCourse = (userCourse || "").toLowerCase().trim();
+  // The student's remembered Academy level (gtf_preferred_level) wins over the profile course.
   const explicitCefr: MilestoneCefrLevel | null =
-    normCourse === "a1" ||
+    getPreferredLevel() ||
+    (normCourse === "a1" ||
     normCourse === "a2" ||
     normCourse === "b1" ||
     normCourse === "b2" ||
     normCourse === "c1"
       ? normCourse
-      : null;
+      : null);
 
   const activeTierStatus =
     (explicitCefr && cefrTierStatuses.find((c) => c.level === explicitCefr)) ||

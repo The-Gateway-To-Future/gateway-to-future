@@ -19,6 +19,8 @@ import type { SubdivisionTopicItem } from "@/lib/subdivisions-meta";
 export interface CompactTopicRowProps {
   topic: SubdivisionTopicItem;
   index: number;
+  /** Sequential 1-based number computed by CompactTopicList (null for Coming Soon rows). */
+  displayNumber?: number | null;
   isCompleted?: boolean;
 }
 
@@ -26,11 +28,6 @@ interface PillMeta {
   label: string;
   tone: "slate" | "sky" | "amber" | "emerald" | "indigo";
   hasAudioIcon?: boolean;
-}
-
-function extractIndexNumber(indexLabel: string): string | null {
-  const match = indexLabel.match(/\b(\d{2})\b/);
-  return match ? match[1] : null;
 }
 
 function hasAudioSignal(topic: SubdivisionTopicItem): boolean {
@@ -222,7 +219,12 @@ function renderTopicIcon(topic: SubdivisionTopicItem, isCompleted?: boolean) {
   return <FileText className="h-4 w-4" aria-hidden="true" />;
 }
 
-export function CompactTopicRow({ topic, index, isCompleted = false }: CompactTopicRowProps) {
+export function CompactTopicRow({
+  topic,
+  index,
+  displayNumber: sequentialNumber,
+  isCompleted = false,
+}: CompactTopicRowProps) {
   const safeHref =
     topic.href && topic.href.trim() !== "" && topic.href !== "#"
       ? topic.href
@@ -231,10 +233,9 @@ export function CompactTopicRow({ topic, index, isCompleted = false }: CompactTo
   const isComingSoon =
     Boolean(topic.comingSoon) || (topic.badge || "").toUpperCase().includes("COMING SOON");
 
-  const idxNum = extractIndexNumber(topic.indexLabel || "");
-  const isSimulator =
-    topic.kind === "exam-simulator" && !idxNum;
-  const displayNumber = idxNum || (!isSimulator ? String(index + 1).padStart(2, "0") : null);
+  // Strictly sequential position in the visible list (never parsed from indexLabel digits).
+  const position = typeof sequentialNumber === "number" ? sequentialNumber : index + 1;
+  const displayNumber = String(position).padStart(2, "0");
   const pill = derivePrimaryPill(topic, isCompleted);
   const badgeClasses = getBadgeToneClasses(topic, isCompleted);
 
@@ -344,15 +345,31 @@ export interface CompactTopicListProps {
 }
 
 export function CompactTopicList({ topics, completedIds }: CompactTopicListProps) {
-  const safeTopics = Array.isArray(topics) ? topics : [];
+  // De-duplicate by id (merged static + dynamic sources) and number actionable rows
+  // strictly sequentially (01, 02, 03 …) — never from legacy "LAB 12/14/15" labels.
+  const seen = new Set<string>();
+  const safeTopics = (Array.isArray(topics) ? topics : []).filter((topic) => {
+    if (!topic || !topic.id || seen.has(topic.id)) return false;
+    seen.add(topic.id);
+    return true;
+  });
+
+  let counter = 0;
+  const numbered = safeTopics.map((topic) => {
+    const comingSoon =
+      Boolean(topic.comingSoon) || (topic.badge || "").toUpperCase().includes("COMING SOON");
+    if (!comingSoon) counter += 1;
+    return { topic, displayNumber: comingSoon ? null : counter };
+  });
 
   return (
     <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xs divide-y divide-slate-100">
-      {safeTopics.map((topic, index) => (
+      {numbered.map(({ topic, displayNumber }, index) => (
         <CompactTopicRow
           key={topic.id}
           topic={topic}
           index={index}
+          displayNumber={displayNumber}
           isCompleted={Boolean(completedIds?.has(topic.id))}
         />
       ))}
