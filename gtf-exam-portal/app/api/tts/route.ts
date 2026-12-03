@@ -25,11 +25,108 @@ export const dynamic = "force-dynamic";
 
 const MAX_TEXT_LENGTH = 2000;
 const MAX_CACHE_ENTRIES = 500;
-const CACHE_CONTROL_IMMUTABLE = "public, max-age=31536000, immutable";
+const CACHE_CONTROL_PRIVATE = "private, max-age=86400";
 /** Per Google Cloud TTS request timeout (unchanged 5s fast-fail contract). */
 const GOOGLE_TTS_TIMEOUT_MS = 5000;
 /** Stop attempting further voices once this much wall-clock time has elapsed. */
 const GOOGLE_TTS_TOTAL_BUDGET_MS = 8000;
+
+const ALLOWED_CORS_ORIGINS = new Set([
+  "https://app.gatewaytofuture.com",
+  "https://www.gatewaytofuture.com",
+  "capacitor://localhost",
+  "ionic://localhost",
+  "https://localhost",
+  "http://localhost",
+  "http://localhost:3000",
+]);
+
+function buildCorsHeaders(req: Request): Record<string, string> {
+  const origin = (req.headers.get("origin") || "").trim();
+  if (origin && ALLOWED_CORS_ORIGINS.has(origin)) {
+    return {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, Range",
+      "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, X-GTF-TTS-Voice",
+      Vary: "Origin, Cookie, Authorization",
+    };
+  }
+  return {
+    Vary: "Cookie, Authorization",
+  };
+}
+
+function resolveGoogleTtsServiceAccount(): {
+  clientEmail: string;
+  privateKey: string;
+  projectId: string;
+} | null {
+  const defaultProject =
+    process.env.GOOGLE_CLOUD_PROJECT ||
+    process.env.GCLOUD_PROJECT ||
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+    "gateway-to-future";
+
+  // 1. Primary production credential in Vercel: FIREBASE_SERVICE_ACCOUNT_JSON
+  const rawJson = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim();
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson) as {
+        project_id?: string;
+        client_email?: string;
+        private_key?: string;
+      };
+      const key = (parsed.private_key || "").replace(/\\n/g, "\n");
+      if (
+        parsed.client_email &&
+        key.includes("BEGIN") &&
+        key.includes("PRIVATE KEY") &&
+        key.length > 800
+      ) {
+        return {
+          clientEmail: parsed.client_email.trim(),
+          privateKey: key,
+          projectId: (parsed.project_id || defaultProject).trim(),
+        };
+      }
+    } catch {
+      // Fall through to discrete env vars
+    }
+  }
+
+  // 2. Discrete Firebase Admin credentials
+  const fbEmail = (process.env.FIREBASE_CLIENT_EMAIL || "").trim();
+  const fbKey = (process.env.FIREBASE_PRIVATE_KEY || "")
+    .trim()
+    .replace(/^"|"$/g, "")
+    .replace(/\\n/g, "\n");
+  if (fbEmail && fbKey.includes("BEGIN") && fbKey.includes("PRIVATE KEY") && fbKey.length > 800) {
+    return {
+      clientEmail: fbEmail,
+      privateKey: fbKey,
+      projectId: (process.env.FIREBASE_PROJECT_ID || defaultProject).trim(),
+    };
+  }
+
+  // 3. Legacy GOOGLE_CLIENT_EMAIL / GOOGLE_PRIVATE_KEY
+  const pem = serverEnv.googlePrivateKey || "";
+  if (
+    serverEnv.googleClientEmail &&
+    pem.includes("BEGIN") &&
+    pem.includes("PRIVATE KEY") &&
+    pem.length > 800
+  ) {
+    return {
+      clientEmail: serverEnv.googleClientEmail,
+      privateKey: pem,
+      projectId: defaultProject,
+    };
+  }
+
+  return null;
+}
 
 type TtsVoiceGender = "female" | "male";
 type TtsEngine = "neural2" | "journey";
@@ -126,20 +223,12 @@ async function synthesizeViaGoogleCloud(
   gender: TtsVoiceGender,
   engine: TtsEngine,
 ): Promise<{ buf: Buffer; voice: string }> {
-  // A placeholder/truncated key would make every live synthesis fail; only use the
-  // service-account JWT for a genuine PEM key, otherwise use Application Default Credentials.
-  const pem = serverEnv.googlePrivateKey || "";
-  const hasServiceAccount = Boolean(
-    serverEnv.googleClientEmail &&
-      pem.includes("BEGIN") &&
-      pem.includes("PRIVATE KEY") &&
-      pem.length > 800,
-  );
+  const sa = resolveGoogleTtsServiceAccount();
 
-  const auth = hasServiceAccount
+  const auth = sa
     ? new googleTtsAuth.JWT({
-        email: serverEnv.googleClientEmail,
-        key: serverEnv.googlePrivateKey,
+        email: sa.clientEmail,
+        key: sa.privateKey,
         scopes: ["https://www.googleapis.com/auth/cloud-platform"],
       })
     : new googleTtsAuth.GoogleAuth({
@@ -197,17 +286,25 @@ async function synthesizeViaGoogleCloud(
   throw lastError instanceof Error ? lastError : new Error("Google Cloud TTS synthesis failed");
 }
 
-function buildAudioResponse(buf: Buffer, rangeHeader: string | null, voice: string): Response {
+function buildAudioResponse(
+  req: Request,
+  buf: Buffer,
+  rangeHeader: string | null,
+  voice: string,
+): Response {
   const parsed = parseRange(rangeHeader, buf.length);
-  const voiceHeader = { "X-GTF-TTS-Voice": voice };
+  const baseHeaders = {
+    "X-GTF-TTS-Voice": voice,
+    ...buildCorsHeaders(req),
+  };
 
   if (parsed === "unsatisfiable") {
     return new Response(null, {
       status: 416,
       headers: {
         "Content-Range": `bytes */${buf.length}`,
-        "Cache-Control": CACHE_CONTROL_IMMUTABLE,
-        ...voiceHeader,
+        "Cache-Control": CACHE_CONTROL_PRIVATE,
+        ...baseHeaders,
       },
     });
   }
@@ -221,9 +318,9 @@ function buildAudioResponse(buf: Buffer, rangeHeader: string | null, voice: stri
         "Accept-Ranges": "bytes",
         "Content-Range": `bytes ${parsed.start}-${parsed.end}/${buf.length}`,
         "Content-Length": String(slice.length),
-        "Cache-Control": CACHE_CONTROL_IMMUTABLE,
+        "Cache-Control": CACHE_CONTROL_PRIVATE,
         "X-Content-Type-Options": "nosniff",
-        ...voiceHeader,
+        ...baseHeaders,
       },
     });
   }
@@ -234,9 +331,9 @@ function buildAudioResponse(buf: Buffer, rangeHeader: string | null, voice: stri
       "Content-Type": "audio/mpeg",
       "Accept-Ranges": "bytes",
       "Content-Length": String(buf.length),
-      "Cache-Control": CACHE_CONTROL_IMMUTABLE,
+      "Cache-Control": CACHE_CONTROL_PRIVATE,
       "X-Content-Type-Options": "nosniff",
-      ...voiceHeader,
+      ...baseHeaders,
     },
   });
 }
@@ -285,7 +382,7 @@ async function handleTtsRequest(
   // 1. In-memory cache hit (exact level/voice/engine, or static SHA-256 hash)
   const memHit = cache.get(liveCacheKey) || cache.get(hash);
   if (memHit) {
-    return buildAudioResponse(memHit.buf, rangeHeader, memHit.voice);
+    return buildAudioResponse(req, memHit.buf, rangeHeader, memHit.voice);
   }
 
   // 2. Pre-synthesized static MP3 cache keyed on the RAW text SHA-256 (keeps every existing binding)
@@ -303,7 +400,7 @@ async function handleTtsRequest(
       const fileBuf = fs.readFileSync(staticPath);
       if (fileBuf.length > 0) {
         setMemoryCache(hash, fileBuf, "static-cache");
-        return buildAudioResponse(fileBuf, rangeHeader, "static-cache");
+        return buildAudioResponse(req, fileBuf, rangeHeader, "static-cache");
       }
     }
     const cdnRes = await fetch(new URL(staticCdnRel, req.url));
@@ -312,7 +409,7 @@ async function handleTtsRequest(
       if (ab.byteLength > 0) {
         const fileBuf = Buffer.from(ab);
         setMemoryCache(hash, fileBuf, "static-cache");
-        return buildAudioResponse(fileBuf, rangeHeader, "static-cache");
+        return buildAudioResponse(req, fileBuf, rangeHeader, "static-cache");
       }
     }
   } catch {
@@ -324,7 +421,7 @@ async function handleTtsRequest(
   try {
     const { buf, voice } = await synthesizeViaGoogleCloud(text, prosodyLevel, voiceGender, engine);
     setMemoryCache(liveCacheKey, buf, voice);
-    return buildAudioResponse(buf, rangeHeader, voice);
+    return buildAudioResponse(req, buf, rangeHeader, voice);
   } catch (err) {
     console.warn("[gtf tts] Google Cloud TTS unavailable, signaling browser fallback:", err);
     return NextResponse.json(
@@ -332,9 +429,16 @@ async function handleTtsRequest(
         error: "Cloud TTS unavailable — switch to browser German voice synthesis.",
         fallbackMode: "browser_speech_synthesis",
       },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
+      { status: 503, headers: { "Cache-Control": "no-store", ...buildCorsHeaders(req) } },
     );
   }
+}
+
+export async function OPTIONS(req: Request) {
+  return new Response(null, {
+    status: 204,
+    headers: buildCorsHeaders(req),
+  });
 }
 
 export async function GET(req: Request) {

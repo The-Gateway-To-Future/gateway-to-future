@@ -43,7 +43,7 @@ const LEVEL_RESUME_BADGE: Record<ActiveCefrLevel, string> = {
   a1: "START DEUTSCH 1",
   a2: "ELEMENTAR A2",
   b1: "VISA & AUSBILDUNG",
-  b2: "122 SÄULEN · B2",
+  b2: "PROFESSIONAL B2",
   c1: "TELC C1 HOCHSCHULE",
 };
 
@@ -134,7 +134,7 @@ export default function DashboardHubPage() {
             <SubdivisionCard
               indexLabel="01 · LANGUAGE"
               title="German Language Academy"
-              subtitle="Master A1 through C1 German with focused flashcard decks, 122 Säulen & C1 Hochschule grammar dossiers, studio Hören labs, and Goethe/telc Modelltests."
+              subtitle="Master A1 through C1 German with sequential lessons, word + sentence audio flashcards, step-by-step English grammar guides, and Goethe/telc practice exams."
               href={getAcademyHref(preferredLevel)}
               ctaLabel="Open Academy"
               theme="academy"

@@ -37,9 +37,9 @@ const LEVEL_CARDS: {
   {
     level: "b2",
     indexLabel: "LEVEL 04 · GUTE MITTELSTUFE",
-    badge: "122 SÄULEN · B2",
+    badge: "PROFESSIONAL B2",
     accentTone: "violet",
-    metaItems: ["4 Subdivisions", "122 Säulen", "Professional B2"],
+    metaItems: ["4 Subdivisions", "Workplace & Recognition", "Goethe / telc B2"],
   },
   {
     level: "c1",
@@ -64,7 +64,7 @@ export default function AcademyPage() {
           ]}
           eyebrow="DIVISION 01 · GERMAN LANGUAGE ACADEMY"
           title="Select Your CEFR Level."
-          subtitle="Drill down into your target German level to access structured Vocabulary Decks, 122 Säulen Grammar Pillars, Hören & Lesen Labs, and Official Modelltests."
+          subtitle="Choose your German level to open sequential Lessons 1, 2, 3… across Core Vocabulary, Step-by-Step Grammar, Listening & Reading, and Full Practice Exams."
           theme="academy"
           backgroundImage={HEADER_IMAGES.b1}
           backHref="/dashboard"

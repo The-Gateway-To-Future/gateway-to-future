@@ -747,11 +747,11 @@ function FocusedWorkbookWorkspaceInner({
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-amber-600" />
                   <span key="gr-header-title" className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Grammatik-Blueprint &amp; Strukturregeln
+                    Grammar Guide &amp; Sentence Rules
                   </span>
                 </div>
                 <span key="gr-header-badge" className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-700">
-                  122 Säulen · Theorie
+                  Core Grammar Lesson
                 </span>
               </div>
 
@@ -825,7 +825,7 @@ function FocusedWorkbookWorkspaceInner({
                 }
               >
                 <FlashcardEngine
-                  title={`${workbook.title} — Grammatik & Vokabel-Flashcards`}
+                  title={`${workbook.title} — Lesson Vocabulary & Grammar Cards`}
                   deck={flashcardsList}
                   trackHint={levelHint || workbook.level}
                   nextTopicHref={

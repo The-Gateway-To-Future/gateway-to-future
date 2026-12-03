@@ -46,7 +46,7 @@ export default function AcademySubdivisionTopicIndexPage() {
     setLoaded(false);
     setLoadError(null);
 
-    const cacheKey = `gtf_curr_mod_v3_${info.levelKey}_${moduleSlug}`;
+    const cacheKey = `gtf_curr_mod_v5_${info.levelKey}_${moduleSlug}`;
     let hadCache = false;
     try {
       const cached = sessionStorage.getItem(cacheKey);
@@ -146,12 +146,12 @@ export default function AcademySubdivisionTopicIndexPage() {
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 pb-3">
             <div className="space-y-1">
               <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
-                LEVEL 04 · TOPIC &amp; EXERCISE INDEX
+                LEVEL 04 · SEQUENTIAL LESSON INDEX
               </p>
-              <h2 className="gtf-section-title">Select One Focused Topic</h2>
+              <h2 className="gtf-section-title">Select a Lesson to Start</h2>
             </div>
             <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600 shadow-2xs tabular-nums">
-              {loaded ? `${topics.length} Topic${topics.length === 1 ? "" : "s"}` : "Syncing…"}
+              {loaded ? `${topics.length} Lesson${topics.length === 1 ? "" : "s"}` : "Syncing…"}
             </span>
           </div>
 

@@ -3,6 +3,7 @@ import type { SubdivisionTheme } from "@/components/SubdivisionCard";
 import { LEVEL_META, type DivisionKey, type SectionKey } from "@/lib/config";
 import type { StudienkollegTrack } from "@/lib/types";
 import { getCoreLabsForLevel, getGrammarPillarsForLevel } from "@/lib/curriculum-labs";
+import { resolveCleanLessonCopy, sanitizeFallbackTitle } from "@/lib/lesson-english-catalog";
 import {
   COMING_SOON_LEVELS,
   getComingSoonMeta,
@@ -182,7 +183,57 @@ export function normalizeModuleSlug(rawModule: string): CoreModuleSlug {
 }
 
 export function cleanWorkbookTitle(title: string): string {
-  return title.replace(/^[^\wÄÖÜäöüß0-9]+/, "").trim() || title;
+  return sanitizeFallbackTitle(title) || title;
+}
+
+/**
+ * De-duplicates topics by ID, enforces plain-English + German titles/subtitles from
+ * `LESSON_ENGLISH_CATALOG`, strips internal badges (`122 SÄULEN`, `1 CARDS`, raw `LAB` codes),
+ * and numbers every actionable item sequentially (`Lesson 1`, `Lesson 2`, `Lesson 3`…).
+ */
+function finalizeSequentialLessons(
+  rawTopics: SubdivisionTopicItem[],
+  sectionCategory: string,
+  levelLabel: string,
+  preserveExplicitTitleIds?: ReadonlySet<string>,
+): SubdivisionTopicItem[] {
+  const seen = new Set<string>();
+  let lessonCounter = 0;
+  const out: SubdivisionTopicItem[] = [];
+
+  for (const item of rawTopics) {
+    if (!item || !item.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+
+    const isSoon =
+      Boolean(item.comingSoon) || (item.badge || "").toUpperCase().includes("COMING SOON");
+    const num = isSoon ? null : ++lessonCounter;
+
+    const cleanCopy = preserveExplicitTitleIds?.has(item.id)
+      ? { title: item.title, subtitle: item.subtitle }
+      : resolveCleanLessonCopy(item.id, item.title, item.subtitle, levelLabel);
+
+    let cleanBadge = (item.badge || "").trim();
+    if (!isSoon) {
+      if (/^1\s*CARDS?$/i.test(cleanBadge)) {
+        cleanBadge = "30 CARDS";
+      } else if (/122\s*(SÄULEN|SAEULEN|ZEILEN)/i.test(cleanBadge)) {
+        cleanBadge = "GRAMMAR";
+      } else if (/^DAILY LAB/i.test(cleanBadge)) {
+        cleanBadge = cleanBadge.replace(/^DAILY LAB\s*#\d+\s*·\s*/i, "");
+      }
+    }
+
+    out.push({
+      ...item,
+      indexLabel: num ? `LESSON ${num} · ${sectionCategory}` : `COMING SOON · ${sectionCategory}`,
+      title: cleanCopy.title,
+      subtitle: cleanCopy.subtitle,
+      badge: cleanBadge,
+    });
+  }
+
+  return out;
 }
 
 export function filterWorkbooksForLevel(
@@ -326,11 +377,11 @@ export function getSubdivisionsForLevel(
     ? "02 · Syllabus, Formulas & C-Test Grammar"
     : info.isPflege
     ? "02 · Clinical Grammar & Documentation"
-    : "02 · Grammar Pillars (122 Säulen)";
+    : "02 · Step-by-Step Grammar Lessons";
 
   const labTitle = info.isPflege
     ? "03 · Clinical Dialogues, Hören & ISBAR Lab"
-    : "03 · Hören & Lesen Lab";
+    : "03 · Listening & Reading Lessons (Hören & Lesen)";
 
   const isCefrAcademy = !info.isStudienkolleg && !info.isPflege;
   const isTrackComingSoon = COMING_SOON_LEVELS.has(info.levelKey);
@@ -357,59 +408,61 @@ export function getSubdivisionsForLevel(
       slug: "01-vocabulary",
       indexLabel: "SUBDIVISION 01 · VOCABULARY",
       title: "01 · Core Vocabulary & Flashcards",
-      subtitle: `Active recall decks for ${info.label} with native de-DE studio pronunciation and Hindi/English memory anchors.`,
-      badge: isTrackComingSoon ? "COMING SOON" : `${vocabCount} DECK${vocabCount === 1 ? "" : "S"}`,
+      subtitle: `Essential ${info.label} words, articles, and real-life example sentences with native German audio and plain English meanings.`,
+      badge: isTrackComingSoon ? "COMING SOON" : `${vocabCount} LESSON${vocabCount === 1 ? "" : "S"}`,
       theme: "academy",
       href: `/academy/${info.levelKey}/01-vocabulary`,
-      metaItems: ["Native de-DE Audio", "Spaced Recall"],
+      metaItems: ["Word + Sentence Audio", "Plain English"],
       comingSoon: isTrackComingSoon,
     },
     {
       slug: "02-grammar",
-      indexLabel: "SUBDIVISION 02 · ARCHITECTURE",
+      indexLabel: "SUBDIVISION 02 · GRAMMAR",
       title: grammarTitle,
       subtitle: info.isStudienkolleg
-        ? `Structured ${info.label} university syllabus, textbook formula sheets (ohne Taschenrechner), and academic C-Test dossiers.`
-        : `Structured ${info.label} grammar dossiers, 122 Säulen foundations, and interactive chapter workbooks.`,
+        ? `Structured ${info.label} university syllabus, textbook formula sheets (ohne Taschenrechner), and academic C-Test practice.`
+        : `Clear ${info.label} German grammar lessons, sentence structure rules, and guided practice workbooks.`,
       badge: isTrackComingSoon
         ? "COMING SOON"
-        : `${Math.max(1, grammarTotal)} MODULE${grammarTotal === 1 ? "" : "S"}`,
+        : `${Math.max(1, grammarTotal)} LESSON${grammarTotal === 1 ? "" : "S"}`,
       theme: "grammar",
       href: `/academy/${info.levelKey}/02-grammar`,
-      metaItems: info.isStudienkolleg ? ["Formelsammlung", "Ohne Taschenrechner"] : ["122 Säulen", "PDF Dossiers"],
+      metaItems: info.isStudienkolleg
+        ? ["Formelsammlung", "Ohne Taschenrechner"]
+        : ["Clear English Rules", "Guided Practice"],
       comingSoon: isTrackComingSoon,
     },
     {
       slug: "03-hoeren-lesen",
-      indexLabel: "SUBDIVISION 03 · AUDIO & READING",
+      indexLabel: "SUBDIVISION 03 · LISTENING & READING",
       title: labTitle,
       subtitle: info.isPflege
-        ? "Ward handover scripts, ISBAR structured clinical briefings, and hospital listening labs."
-        : `Authentic ${info.label} studio listening tracks, reading passages, and comprehension answer sheets.`,
+        ? "Ward handover scripts, ISBAR structured clinical briefings, and hospital listening lessons."
+        : `Real-life ${info.label} German listening dialogues, reading passages, and comprehension answer sheets.`,
       badge: isTrackComingSoon
         ? "COMING SOON"
-        : `${labCount} LAB${labCount === 1 ? "" : "S"}`,
+        : `${labCount} LESSON${labCount === 1 ? "" : "S"}`,
       theme: "audio",
       href: `/academy/${info.levelKey}/03-hoeren-lesen`,
-      metaItems: ["128 kbps Studio MP3", "Comprehension"],
+      metaItems: ["Studio German MP3", "Comprehension"],
       comingSoon: isTrackComingSoon,
     },
     {
       slug: "04-modelltests",
-      indexLabel: "SUBDIVISION 04 · EXAMINATION",
-      title: "04 · Official Modelltests",
+      indexLabel: "SUBDIVISION 04 · PRACTICE EXAMS",
+      title: "04 · Full Practice Exams (Modelltests)",
       subtitle: info.isStudienkolleg
         ? `Timed ${info.label} Aufnahmeprüfung & Feststellungsprüfung simulations across all 4 exam parts.`
-        : `Full ${info.label} Goethe & telc timed simulations (Modelltest 1–3) plus compact Prüfungstraining sets.`,
-      badge: isTrackComingSoon ? "COMING SOON" : `${totalExamModules} TESTS`,
+        : `Full ${info.label} Goethe & telc timed simulations (Practice Exams 1–3) plus targeted exam workshops.`,
+      badge: isTrackComingSoon ? "COMING SOON" : `${totalExamModules} EXAMS`,
       theme: "exam",
       href: `/academy/${info.levelKey}/04-modelltests`,
-      metaItems: isCefrAcademy ? ["Modelltest 1–3", "Timed + AI Grading"] : ["Timed Mode", "AI Grading"],
+      metaItems: isCefrAcademy ? ["Practice Exams 1–3", "Timed + AI Grading"] : ["Timed Mode", "AI Grading"],
       comingSoon: isTrackComingSoon,
     },
   ];
 
-  const dynamicChapters: SubdivisionTopicItem[] = levelWorkbooks.map((wb, idx) => {
+  const rawDynamicChapters: SubdivisionTopicItem[] = levelWorkbooks.map((wb, idx) => {
     const targetModule = classifyWorkbookModule(wb);
     const comingSoonMeta = getComingSoonMeta(wb.id, info.levelKey);
     const chapterTheme: SubdivisionTheme =
@@ -420,15 +473,15 @@ export function getSubdivisionsForLevel(
         : info.theme;
     return {
       id: wb.id,
-      indexLabel: `CHAPTER ${String(idx + 1).padStart(2, "0")} · WORKBOOK`,
+      indexLabel: `LESSON ${idx + 1} · ${info.label.toUpperCase()}`,
       title: cleanWorkbookTitle(wb.title),
       subtitle: wb.subtitle || `${wb.pages} pages · ${wb.topics.slice(0, 3).join(" · ")}`,
-      badge: comingSoonMeta ? "COMING SOON" : `${wb.pages} PAGES`,
+      badge: comingSoonMeta ? "COMING SOON" : wb.questionCount > 0 ? `${wb.questionCount} TASKS` : `${wb.pages} PAGES`,
       theme: chapterTheme,
       href: `/academy/${info.levelKey}/${targetModule}/${encodeURIComponent(wb.id)}`,
-      ctaLabel: comingSoonMeta ? "Coming Soon" : "Open Chapter",
+      ctaLabel: comingSoonMeta ? "Coming Soon" : "Open Lesson",
       metaItems: [
-        wb.skill ? wb.skill.toUpperCase() : "DOSSIER",
+        wb.skill ? wb.skill.toUpperCase() : "LESSON",
         `${wb.questionCount} Tasks`,
       ],
       kind: "workbook",
@@ -437,6 +490,12 @@ export function getSubdivisionsForLevel(
       comingSoonReason: comingSoonMeta?.reason,
     };
   });
+
+  const dynamicChapters = finalizeSequentialLessons(
+    rawDynamicChapters,
+    `${info.label.toUpperCase()} LESSON`,
+    info.label,
+  );
 
   return { info, subdivisions, dynamicChapters };
 }
@@ -455,7 +514,7 @@ export function getModuleMeta(
       return {
         eyebrow: `${levelInfo.label} · SUBDIVISION 01`,
         title: "01 · Core Vocabulary & Flashcards",
-        subtitle: `Select a single flashcard deck below to open a focused active-recall workspace for ${levelInfo.label}.`,
+        subtitle: `Select any sequential lesson below to study ${levelInfo.label} German words and example sentences with native audio.`,
         theme: "academy",
       };
     case "02-grammar":
@@ -463,8 +522,8 @@ export function getModuleMeta(
         eyebrow: `${levelInfo.label} · SUBDIVISION 02`,
         title: levelInfo.isStudienkolleg
           ? "02 · Syllabus, Formulas & Grammar"
-          : "02 · Grammar Pillars (122 Säulen)",
-        subtitle: `Select one chapter or grammar dossier below to read and practice in isolation.`,
+          : "02 · Step-by-Step Grammar Lessons",
+        subtitle: `Select a grammar lesson below for clear plain-English explanations, German examples, and practice.`,
         theme: "grammar",
       };
     case "03-hoeren-lesen":
@@ -472,15 +531,15 @@ export function getModuleMeta(
         eyebrow: `${levelInfo.label} · SUBDIVISION 03`,
         title: levelInfo.isPflege
           ? "03 · Clinical Dialogues, Hören & ISBAR Lab"
-          : "03 · Hören & Lesen Lab",
-        subtitle: `Select a listening or reading module below for focused audio and text comprehension training.`,
+          : "03 · Listening & Reading Lessons (Hören & Lesen)",
+        subtitle: `Select a listening or reading lesson below for focused German audio and text comprehension practice.`,
         theme: "audio",
       };
     case "04-modelltests":
       return {
         eyebrow: `${levelInfo.label} · SUBDIVISION 04`,
-        title: "04 · Official Modelltests",
-        subtitle: `Launch a single timed examination section or past-paper dossier for ${levelInfo.label}.`,
+        title: "04 · Full Practice Exams (Modelltests)",
+        subtitle: `Launch any timed ${levelInfo.label} practice exam section or mock test paper below.`,
         theme: "exam",
       };
   }
@@ -505,14 +564,14 @@ export function getTopicsForSubdivision(
   if (moduleSlug === "01-vocabulary") {
     topics.push({
       id: "core-deck",
-      indexLabel: "DECK 01 · CORE DECK",
-      title: `${info.label} Core Smart Flashcards`,
-      subtitle: `High-frequency ${info.label} vocabulary with native de-DE audio synthesis, phonetic transcription, and Hindi/English context.`,
-      badge: "CORE DECK",
+      indexLabel: "LESSON 1 · CORE VOCABULARY",
+      title: `${info.label} Core Essential Vocabulary & Phrases (Grundwortschatz)`,
+      subtitle: `Master 30 high-frequency ${info.label} German words, articles, and real-life example sentences with native word & sentence audio.`,
+      badge: "30 CARDS",
       theme: info.theme,
       href: `/academy/${info.levelKey}/01-vocabulary/core-deck`,
       ctaLabel: "Open Flashcards",
-      metaItems: ["Audio Playback", "Mastery Sync"],
+      metaItems: ["Word + Sentence Audio", "Plain English"],
       kind: "flashcard-deck",
     });
 
@@ -747,8 +806,8 @@ export function getTopicsForSubdivision(
       {
         id: "lab-hoeren",
         indexLabel: "SIMULATOR · HÖREN",
-        title: `${info.label} Studio Hören Lab`,
-        subtitle: `Train listening comprehension with locked 1x/2x exam playback rules for ${info.label}.`,
+        title: `${info.label} Interactive Listening Simulator (Hören-Training)`,
+        subtitle: `Practice timed ${info.label} German listening comprehension with official 1x/2x exam playback rules.`,
         badge: "STUDIO AUDIO",
         theme: "audio",
         href: `/academy/${info.levelKey}/03-hoeren-lesen/lab-hoeren`,
@@ -760,8 +819,8 @@ export function getTopicsForSubdivision(
       {
         id: "lab-lesen",
         indexLabel: "SIMULATOR · LESEN",
-        title: `${info.label} Lesen & Comprehension Lab`,
-        subtitle: `Train academic and real-world reading comprehension passages under timed ${info.label} conditions.`,
+        title: `${info.label} Interactive Reading Simulator (Lesen-Training)`,
+        subtitle: `Practice timed ${info.label} German reading passages and comprehension questions with instant scoring.`,
         badge: "READING LAB",
         theme: "audio",
         href: `/academy/${info.levelKey}/03-hoeren-lesen/lab-lesen`,
@@ -784,33 +843,33 @@ export function getTopicsForSubdivision(
         id: "exam-lesen",
         section: "lesen",
         indexLabel: "PART 01 · READING",
-        title: "Lesen & Sprachbausteine",
-        subtitle: `Timed ${info.label} reading comprehension and structured grammar gap tests.`,
-        badge: "MODUL 01",
+        title: "Reading & Grammar in Context (Lesen & Sprachbausteine)",
+        subtitle: `Timed ${info.label} reading comprehension passages and structured grammar gap questions.`,
+        badge: "READING",
       },
       {
         id: "exam-hoeren",
         section: "hoeren",
         indexLabel: "PART 02 · LISTENING",
-        title: "Hören (Audio Simulation)",
-        subtitle: `Authentic ${info.label} listening dialogues with native studio audio playback.`,
-        badge: "MODUL 02",
+        title: "Listening Comprehension (Hören — Audio Exam)",
+        subtitle: `Authentic ${info.label} German listening dialogues and announcements with native studio audio.`,
+        badge: "LISTENING",
       },
       {
         id: "exam-schreiben",
         section: "schreiben",
         indexLabel: "PART 03 · WRITING",
-        title: "Schreiben (Guided & AI Evaluation)",
-        subtitle: `Official ${info.label} formal letters, essays, and structured written tasks.`,
-        badge: "MODUL 03",
+        title: "Guided & AI-Evaluated Writing (Schreiben)",
+        subtitle: `Official ${info.label} emails, formal letters, and structured writing prompts with instant feedback.`,
+        badge: "WRITING",
       },
       {
         id: "exam-sprechen",
         section: "sprechen",
         indexLabel: "PART 04 · SPEAKING",
-        title: "Sprechen (Oral Exam Simulator)",
-        subtitle: `Oral examination prompts, examiner audio, and structured speaking practice for ${info.label}.`,
-        badge: "MODUL 04",
+        title: "Oral Exam Simulator (Sprechen)",
+        subtitle: `Examiner audio prompts, cue cards, and structured speaking practice for ${info.label}.`,
+        badge: "SPEAKING",
       },
     ];
 
@@ -818,13 +877,13 @@ export function getTopicsForSubdivision(
       topics.push({
         id: part.id,
         indexLabel: part.indexLabel,
-        title: `Modelltest 1 · ${part.title}`,
+        title: `Practice Exam 1 — ${part.title}`,
         subtitle: part.subtitle,
         badge: part.badge,
         theme: part.section === "hoeren" ? "audio" : "exam",
         href: `/academy/${info.levelKey}/04-modelltests/${part.id}`,
-        ctaLabel: `Open ${part.title.split(" ")[0]}`,
-        metaItems: [info.label, "Modelltest 1"],
+        ctaLabel: "Start Exam",
+        metaItems: [info.label, "Practice Exam 1"],
         kind: "exam-simulator",
         examSection: part.section,
         testId: `gtf-${info.examLevel}-modelltest-1`,
@@ -845,33 +904,33 @@ export function getTopicsForSubdivision(
           id: "exam-m2-lesen",
           section: "lesen",
           indexLabel: "SET 02 · READING",
-          title: "Modelltest 2 · Lesen & Sprachbausteine",
-          subtitle: `New timed ${info.label} Set #2 reading passages and grammar gap drills with full explanations.`,
-          badge: "SET 2 · NEU",
+          title: "Practice Exam 2 — Reading & Grammar (Modelltest 2 · Lesen)",
+          subtitle: `Timed ${info.label} Set #2 reading passages and grammar gap drills with full English explanations.`,
+          badge: "EXAM 2 · READING",
         },
         {
           id: "exam-m2-hoeren",
           section: "hoeren",
           indexLabel: "SET 02 · LISTENING",
-          title: "Modelltest 2 · Hören (Audio Simulation)",
-          subtitle: `New ${info.label} Set #2 listening comprehension dialogues with studio MP3 audio & transcripts.`,
-          badge: "SET 2 · AUDIO",
+          title: "Practice Exam 2 — Listening Comprehension (Modelltest 2 · Hören)",
+          subtitle: `${info.label} Set #2 listening comprehension dialogues with studio MP3 audio and transcripts.`,
+          badge: "EXAM 2 · AUDIO",
         },
         {
           id: "exam-m2-schreiben",
           section: "schreiben",
           indexLabel: "SET 02 · WRITING",
-          title: "Modelltest 2 · Schreiben (AI Evaluation)",
-          subtitle: `New ${info.label} Set #2 writing prompts with Leitpunkte and instant Goethe/telc AI feedback.`,
-          badge: "SET 2 · NEU",
+          title: "Practice Exam 2 — Guided & AI Writing (Modelltest 2 · Schreiben)",
+          subtitle: `${info.label} Set #2 writing prompts with official task points and instant Goethe/telc AI feedback.`,
+          badge: "EXAM 2 · WRITING",
         },
         {
           id: "exam-m2-sprechen",
           section: "sprechen",
           indexLabel: "SET 02 · SPEAKING",
-          title: "Modelltest 2 · Sprechen (Oral Simulator)",
-          subtitle: `New ${info.label} Set #2 oral prompt cards, examiner audio, and structured speaking coaching.`,
-          badge: "SET 2 · NEU",
+          title: "Practice Exam 2 — Oral Exam Simulator (Modelltest 2 · Sprechen)",
+          subtitle: `${info.label} Set #2 oral prompt cards, examiner audio, and structured speaking coaching.`,
+          badge: "EXAM 2 · SPEAKING",
         },
       ];
 
@@ -884,15 +943,8 @@ export function getTopicsForSubdivision(
           badge: part.badge,
           theme: part.section === "hoeren" ? "audio" : "exam",
           href: `/academy/${info.levelKey}/04-modelltests/${part.id}`,
-          ctaLabel:
-          part.section === "lesen"
-            ? "Open Lesen"
-            : part.section === "hoeren"
-              ? "Open Hören"
-              : part.section === "schreiben"
-                ? "Open Schreiben"
-                : "Open Sprechen",
-          metaItems: [info.label, "Modelltest 2"],
+          ctaLabel: "Start Exam",
+          metaItems: [info.label, "Practice Exam 2"],
           kind: "exam-simulator",
           examSection: part.section,
           testId: m2TestId,
@@ -912,33 +964,33 @@ export function getTopicsForSubdivision(
           id: "exam-m3-lesen",
           section: "lesen",
           indexLabel: "SET 03 · READING",
-          title: "Modelltest 3 · Lesen & Sprachbausteine",
-          subtitle: `New timed ${info.label} Set #3 reading passages and Sprachbausteine drills with complete answer keys.`,
-          badge: "SET 3 · NEU",
+          title: "Practice Exam 3 — Reading & Grammar (Modelltest 3 · Lesen)",
+          subtitle: `Timed ${info.label} Set #3 reading passages and grammar cloze drills with complete answer keys.`,
+          badge: "EXAM 3 · READING",
         },
         {
           id: "exam-m3-hoeren",
           section: "hoeren",
           indexLabel: "SET 03 · LISTENING",
-          title: "Modelltest 3 · Hören (Audio Simulation)",
-          subtitle: `New ${info.label} Set #3 native neural studio audio dialogues with interactive transcript review.`,
-          badge: "SET 3 · AUDIO",
+          title: "Practice Exam 3 — Listening Comprehension (Modelltest 3 · Hören)",
+          subtitle: `${info.label} Set #3 studio audio dialogues with interactive transcript review.`,
+          badge: "EXAM 3 · AUDIO",
         },
         {
           id: "exam-m3-schreiben",
           section: "schreiben",
           indexLabel: "SET 03 · WRITING",
-          title: "Modelltest 3 · Schreiben (AI Evaluation)",
-          subtitle: `New ${info.label} Set #3 writing tasks with official Leitpunkte and AI Goethe/telc grading.`,
-          badge: "SET 3 · NEU",
+          title: "Practice Exam 3 — Guided & AI Writing (Modelltest 3 · Schreiben)",
+          subtitle: `${info.label} Set #3 writing tasks with official task points and AI Goethe/telc grading.`,
+          badge: "EXAM 3 · WRITING",
         },
         {
           id: "exam-m3-sprechen",
           section: "sprechen",
           indexLabel: "SET 03 · SPEAKING",
-          title: "Modelltest 3 · Sprechen (Oral Simulator)",
-          subtitle: `New ${info.label} Set #3 oral exam cue cards, examiner prompts, and structured speaking feedback.`,
-          badge: "SET 3 · NEU",
+          title: "Practice Exam 3 — Oral Exam Simulator (Modelltest 3 · Sprechen)",
+          subtitle: `${info.label} Set #3 oral exam cue cards, examiner prompts, and structured speaking feedback.`,
+          badge: "EXAM 3 · SPEAKING",
         },
       ];
 
@@ -951,15 +1003,8 @@ export function getTopicsForSubdivision(
           badge: part.badge,
           theme: part.section === "hoeren" ? "audio" : "exam",
           href: `/academy/${info.levelKey}/04-modelltests/${part.id}`,
-          ctaLabel:
-            part.section === "lesen"
-              ? "Open Lesen"
-              : part.section === "hoeren"
-                ? "Open Hören"
-                : part.section === "schreiben"
-                  ? "Open Schreiben"
-                  : "Open Sprechen",
-          metaItems: [info.label, "Modelltest 3"],
+          ctaLabel: "Start Exam",
+          metaItems: [info.label, "Practice Exam 3"],
           kind: "exam-simulator",
           examSection: part.section,
           testId: m3TestId,
@@ -1013,6 +1058,37 @@ export function getTopicsForSubdivision(
     });
   }
 
+  const sectionCategory =
+    moduleSlug === "01-vocabulary"
+      ? `${info.label.toUpperCase()} VOCABULARY`
+      : moduleSlug === "02-grammar"
+        ? `${info.label.toUpperCase()} GRAMMAR`
+        : moduleSlug === "03-hoeren-lesen"
+          ? `${info.label.toUpperCase()} LISTENING & READING`
+          : `${info.label.toUpperCase()} PRACTICE EXAM`;
+
+  const preserveExplicitIds = new Set<string>([
+    "core-deck",
+    "lab-hoeren",
+    "lab-lesen",
+    "stk-workspace",
+    "stk-syllabus",
+    "pflege-clinical-hub",
+    "pflege-dialogues",
+    "exam-lesen",
+    "exam-hoeren",
+    "exam-schreiben",
+    "exam-sprechen",
+    "exam-m2-lesen",
+    "exam-m2-hoeren",
+    "exam-m2-schreiben",
+    "exam-m2-sprechen",
+    "exam-m3-lesen",
+    "exam-m3-hoeren",
+    "exam-m3-schreiben",
+    "exam-m3-sprechen",
+  ]);
+
   if (COMING_SOON_LEVELS.has(info.levelKey)) {
     const trackMeta = getComingSoonMeta("", info.levelKey);
     const gatedTopics = topics.map((t) => ({
@@ -1025,8 +1101,18 @@ export function getTopicsForSubdivision(
         trackMeta?.reason ||
         "This specialization track is currently in preparation and will unlock soon.",
     }));
-    return { info, moduleSlug, moduleMeta, topics: gatedTopics };
+    return {
+      info,
+      moduleSlug,
+      moduleMeta,
+      topics: finalizeSequentialLessons(gatedTopics, sectionCategory, info.label, preserveExplicitIds),
+    };
   }
 
-  return { info, moduleSlug, moduleMeta, topics };
+  return {
+    info,
+    moduleSlug,
+    moduleMeta,
+    topics: finalizeSequentialLessons(topics, sectionCategory, info.label, preserveExplicitIds),
+  };
 }

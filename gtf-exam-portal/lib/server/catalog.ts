@@ -23,6 +23,7 @@ import wKursModelltest1Raw from "@/data/gtf-w_kurs-modelltest-1.json";
 import gKursModelltest1Raw from "@/data/gtf-g_kurs-modelltest-1.json";
 import pflegeModelltest1Raw from "@/data/gtf-ausbildung_pflege-modelltest-1.json";
 import { LEVEL_META, isLevel } from "../config";
+import { resolveCleanLessonCopy } from "../lesson-english-catalog";
 import type {
   ExamTest,
   FlashcardDeckItem,
@@ -1104,10 +1105,17 @@ export async function getWorkbookForClient(
     console.error(`[GTF Hören] Workbook "${wb.id}" is a Hören exercise without a bound audioUrl.`);
   }
 
+  const cleanCopy = resolveCleanLessonCopy(
+    wb.id,
+    wb.title,
+    wb.subtitle,
+    (wb.level || "German").toUpperCase(),
+  );
+
   return {
     id: wb.id,
-    title: wb.title,
-    subtitle: wb.subtitle,
+    title: cleanCopy.title,
+    subtitle: cleanCopy.subtitle,
     level: wb.level,
     contentType,
     module,

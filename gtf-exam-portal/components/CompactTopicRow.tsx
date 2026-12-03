@@ -71,16 +71,16 @@ function extractCardOrPageCount(topic: SubdivisionTopicItem): string | null {
   for (const src of sources) {
     if (!src) continue;
     const cardsMatch = src.match(/(\d+)\s*cards?/i);
-    if (cardsMatch) return `${cardsMatch[1]} Karten`;
+    if (cardsMatch) return `${cardsMatch[1]} Cards`;
     const pagesMatch = src.match(/(\d+)\s*pages?/i);
-    if (pagesMatch) return `${pagesMatch[1]} Seiten`;
+    if (pagesMatch) return `${pagesMatch[1]} Pages`;
   }
   return null;
 }
 
 function derivePrimaryPill(topic: SubdivisionTopicItem, isCompleted?: boolean): PillMeta {
   if (isCompleted) {
-    return { label: "Erledigt", tone: "emerald" };
+    return { label: "Completed", tone: "emerald" };
   }
 
   const badgeUpper = (topic.badge || "").toUpperCase();
@@ -93,7 +93,7 @@ function derivePrimaryPill(topic: SubdivisionTopicItem, isCompleted?: boolean): 
 
   if (qCount !== null) {
     return {
-      label: `${qCount} Fragen`,
+      label: `${qCount} Questions`,
       tone: audio ? "sky" : topic.theme === "grammar" ? "amber" : "slate",
       hasAudioIcon: audio,
     };
@@ -103,13 +103,13 @@ function derivePrimaryPill(topic: SubdivisionTopicItem, isCompleted?: boolean): 
     return { label: "Audio", tone: "sky", hasAudioIcon: true };
   }
   if (topic.examSection === "lesen") {
-    return { label: "Lesen", tone: "indigo" };
+    return { label: "Reading", tone: "indigo" };
   }
   if (topic.examSection === "schreiben") {
-    return { label: "Schreiben", tone: "amber" };
+    return { label: "Writing", tone: "amber" };
   }
   if (topic.examSection === "sprechen") {
-    return { label: "Sprechen", tone: "emerald" };
+    return { label: "Speaking", tone: "emerald" };
   }
 
   const countLabel = extractCardOrPageCount(topic);
@@ -121,19 +121,19 @@ function derivePrimaryPill(topic: SubdivisionTopicItem, isCompleted?: boolean): 
   }
 
   if (topic.kind === "flashcard-deck" || badgeUpper.includes("CORE DECK")) {
-    return { label: "30 Karten", tone: "indigo" };
+    return { label: "30 Cards", tone: "indigo" };
   }
-  if (badgeUpper.includes("WORTSCHATZ")) {
-    return { label: "Vokabeln", tone: "indigo" };
+  if (badgeUpper.includes("WORTSCHATZ") || badgeUpper.includes("VOCAB")) {
+    return { label: "Vocabulary", tone: "indigo" };
   }
-  if (badgeUpper.includes("122 SÄULEN") || topic.theme === "grammar") {
-    return { label: "Grammatik", tone: "amber" };
+  if (badgeUpper.includes("GRAMMAR") || badgeUpper.includes("122 SÄULEN") || topic.theme === "grammar") {
+    return { label: "Grammar", tone: "amber" };
   }
   if (topic.kind === "pflege-tool") {
-    return { label: "Klinik", tone: "emerald" };
+    return { label: "Clinical", tone: "emerald" };
   }
   if (topic.kind === "stk-tool") {
-    return { label: "STK Lab", tone: "indigo" };
+    return { label: "Studienkolleg", tone: "indigo" };
   }
 
   const trimmed = (topic.badge || "").trim();
@@ -144,7 +144,7 @@ function derivePrimaryPill(topic: SubdivisionTopicItem, isCompleted?: boolean): 
     };
   }
 
-  return { label: "Lektion", tone: "slate" };
+  return { label: "Lesson", tone: "slate" };
 }
 
 function getToneClasses(tone: PillMeta["tone"]): string {
@@ -233,9 +233,9 @@ export function CompactTopicRow({
   const isComingSoon =
     Boolean(topic.comingSoon) || (topic.badge || "").toUpperCase().includes("COMING SOON");
 
-  // Strictly sequential position in the visible list (never parsed from indexLabel digits).
+  // Strictly sequential Lesson 1, Lesson 2, Lesson 3 … in the visible list.
   const position = typeof sequentialNumber === "number" ? sequentialNumber : index + 1;
-  const displayNumber = String(position).padStart(2, "0");
+  const lessonLabel = `Lesson ${position}`;
   const pill = derivePrimaryPill(topic, isCompleted);
   const badgeClasses = getBadgeToneClasses(topic, isCompleted);
 
@@ -244,7 +244,7 @@ export function CompactTopicRow({
       <div
         aria-disabled="true"
         className="relative z-10 flex items-center gap-3 px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50/75 text-slate-500 cursor-not-allowed select-none"
-        title={topic.comingSoonReason || "Coming Soon — dieses Modul wird derzeit vorbereitet."}
+        title={topic.comingSoonReason || "Coming Soon — this lesson is currently in preparation."}
       >
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-200/80 bg-amber-50/80 text-amber-700">
           <Clock className="h-4 w-4" aria-hidden="true" />
@@ -252,11 +252,11 @@ export function CompactTopicRow({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h3 className="truncate text-[13.5px] sm:text-sm font-semibold tracking-tight text-slate-600 leading-snug">
+            <h3 className="line-clamp-2 text-[13.5px] sm:text-sm font-semibold tracking-tight text-slate-600 leading-snug">
               {topic.title}
             </h3>
           </div>
-          <p className="mt-0.5 truncate text-[11.5px] sm:text-xs text-slate-400 leading-snug">
+          <p className="mt-0.5 line-clamp-2 text-[11.5px] sm:text-xs text-slate-400 leading-snug">
             {topic.comingSoonReason || topic.subtitle}
           </p>
         </div>
@@ -275,31 +275,34 @@ export function CompactTopicRow({
     <Link
       href={safeHref}
       prefetch={true}
-      className="group relative z-20 flex items-center gap-3 px-3.5 sm:px-5 py-3 sm:py-3.5 transition-all duration-150 hover:bg-slate-50/90 active:bg-slate-100/90 active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
+      className="group relative z-20 flex items-center gap-3 px-3.5 sm:px-5 py-3.5 sm:py-4 min-h-[64px] transition-all duration-150 hover:bg-slate-50/90 active:bg-slate-100/90 active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
     >
-      {/* Left: Compact Lab Number or Semantic Icon Badge */}
+      {/* Left: Sequential Lesson 1, Lesson 2, Lesson 3 Badge */}
       <div
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${badgeClasses}`}
+        className={`flex min-h-[40px] min-w-[78px] sm:min-w-[86px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 transition-colors ${badgeClasses}`}
       >
         {isCompleted ? (
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-        ) : displayNumber ? (
-          <span className="font-mono text-xs font-bold tracking-tight tabular-nums">
-            {displayNumber}
-          </span>
+          <>
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+            <span className="text-[11px] sm:text-xs font-bold tracking-tight tabular-nums whitespace-nowrap">
+              {lessonLabel}
+            </span>
+          </>
         ) : (
-          renderTopicIcon(topic, isCompleted)
+          <span className="text-[11px] sm:text-xs font-bold tracking-tight tabular-nums whitespace-nowrap">
+            {lessonLabel}
+          </span>
         )}
       </div>
 
-      {/* Center: Crisp Title + 1-Line Subtle Subtitle */}
+      {/* Center: Clear English + German Title + Plain English Explanation */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 min-w-0">
-          <h3 className="truncate text-[13.5px] sm:text-sm font-semibold tracking-tight text-slate-900 leading-snug group-hover:text-slate-950">
+          <h3 className="line-clamp-2 text-[13.5px] sm:text-sm font-semibold tracking-tight text-slate-900 leading-snug group-hover:text-slate-950">
             {topic.title}
           </h3>
         </div>
-        <p className="mt-0.5 truncate text-[11.5px] sm:text-xs text-slate-500 leading-snug">
+        <p className="mt-0.5 line-clamp-2 text-[11.5px] sm:text-xs text-slate-600 leading-snug">
           {topic.subtitle}
         </p>
       </div>

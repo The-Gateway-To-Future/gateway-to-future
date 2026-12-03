@@ -20,6 +20,8 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  cleanFlashcardTermForSpeech,
+  primeBrowserSpeechOnGesture,
   speakNaturalGermanBrowser,
   type BrowserSpeechHandle,
 } from "@/lib/audio/german-prosody";
@@ -27,8 +29,56 @@ import {
   buildFlashcardQuizQuestions,
   type FlashcardQuizQuestion,
 } from "@/lib/exam/shuffle-options";
+import { getFirebaseAuth } from "@/lib/firebase";
 import { recordGamificationEvent } from "@/lib/gamification/store";
 import type { FlashcardDeckItem } from "@/lib/types";
+
+type SpeakingTarget = "word" | "sentence" | null;
+
+const MAX_CLIENT_TTS_CACHE = 120;
+const clientTtsAudioCache = new Map<string, ArrayBuffer>();
+let sharedFlashcardAudioCtx: AudioContext | null = null;
+let sharedAudioCtxPrimed = false;
+
+/**
+ * Must be called synchronously inside a user click/tap handler so iOS/iPadOS Safari
+ * unlocks the Web Audio context for subsequent async `/api/tts` buffer playback.
+ */
+function unlockFlashcardAudioOnGesture(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  try {
+    if (!sharedFlashcardAudioCtx || sharedFlashcardAudioCtx.state === "closed") {
+      sharedFlashcardAudioCtx = new Ctx();
+      sharedAudioCtxPrimed = false;
+    }
+    if (sharedFlashcardAudioCtx.state === "suspended") {
+      void sharedFlashcardAudioCtx.resume().catch(() => {});
+    }
+    if (!sharedAudioCtxPrimed) {
+      sharedAudioCtxPrimed = true;
+      const silent = sharedFlashcardAudioCtx.createBuffer(1, 1, 22050);
+      const src = sharedFlashcardAudioCtx.createBufferSource();
+      src.buffer = silent;
+      src.connect(sharedFlashcardAudioCtx.destination);
+      src.start(0);
+    }
+    return sharedFlashcardAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function cacheClientTtsBuffer(key: string, buf: ArrayBuffer): void {
+  if (clientTtsAudioCache.size >= MAX_CLIENT_TTS_CACHE) {
+    const oldest = clientTtsAudioCache.keys().next().value;
+    if (oldest) clientTtsAudioCache.delete(oldest);
+  }
+  clientTtsAudioCache.set(key, buf);
+}
 
 export type { FlashcardDeckItem };
 
@@ -348,10 +398,15 @@ function FlashcardEngineInner({
   const [isFlipped, setIsFlipped] = useState(false);
   const [hideMastered, setHideMastered] = useState(true);
   const [masteredIds, setMasteredIds] = useState<Record<string, boolean>>({});
-  const [speaking, setSpeaking] = useState(false);
+  const [speakingTarget, setSpeakingTarget] = useState<SpeakingTarget>(null);
+  const speaking = speakingTarget !== null;
   const [ttsError, setTtsError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
+  const activeBufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const listenSeqRef = useRef<number>(0);
   const speechHandleRef = useRef<BrowserSpeechHandle | null>(null);
   const recentCardIdsRef = useRef<string[]>([]);
 
@@ -432,19 +487,43 @@ function FlashcardEngineInner({
     recentCardIdsRef.current = [...prev, currentCard.id].slice(-4);
   }, [currentCard?.id]);
 
+  const stopAllPlayback = () => {
+    listenSeqRef.current += 1;
+    if (fetchAbortRef.current) {
+      fetchAbortRef.current.abort();
+      fetchAbortRef.current = null;
+    }
+    if (activeBufferSourceRef.current) {
+      try {
+        activeBufferSourceRef.current.onended = null;
+        activeBufferSourceRef.current.stop(0);
+        activeBufferSourceRef.current.disconnect();
+      } catch {}
+      activeBufferSourceRef.current = null;
+    }
+    speechHandleRef.current?.cancel();
+    speechHandleRef.current = null;
+    try {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      }
+    } catch {}
+    if (blobUrlRef.current) {
+      try {
+        URL.revokeObjectURL(blobUrlRef.current);
+      } catch {}
+      blobUrlRef.current = null;
+    }
+    setSpeakingTarget(null);
+  };
+
   // Stop audio + browser speech handle when the card/deck changes or unmounts
   useEffect(() => {
     return () => {
-      speechHandleRef.current?.cancel();
-      speechHandleRef.current = null;
-      try {
-        if (audioRef.current) {
-          audioRef.current.pause();
-          audioRef.current.currentTime = 0;
-        }
-      } catch {}
-      setSpeaking(false);
+      stopAllPlayback();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safeIndex, selectedDeckId]);
 
   // Pre-warm speechSynthesis voices on iOS/iPadOS Safari & Chrome
@@ -620,81 +699,229 @@ function FlashcardEngineInner({
   };
 
   // Browser Web-Speech Synthesis fallback with CEFR prosody & natural sentence pauses
-  const speakWithBrowserTts = (text: string) => {
+  const speakWithBrowserTts = (
+    text: string,
+    target: Exclude<SpeakingTarget, null>,
+    seq: number,
+  ) => {
+    if (listenSeqRef.current !== seq) return;
     if (!text) {
-      setSpeaking(false);
+      setSpeakingTarget(null);
       return;
     }
     speechHandleRef.current?.cancel();
     setTtsError(null);
+    setSpeakingTarget(target);
     const handle = speakNaturalGermanBrowser({
       text,
       level: resolvedTrackKey,
-      onStart: () => setSpeaking(true),
+      onStart: () => {
+        if (listenSeqRef.current === seq) setSpeakingTarget(target);
+      },
       onEnd: () => {
-        setSpeaking(false);
-        speechHandleRef.current = null;
+        if (listenSeqRef.current === seq) {
+          setSpeakingTarget(null);
+          speechHandleRef.current = null;
+        }
       },
       onError: (msg) => {
-        setSpeaking(false);
-        speechHandleRef.current = null;
-        if (msg) setTtsError(msg);
+        if (listenSeqRef.current === seq) {
+          setSpeakingTarget(null);
+          speechHandleRef.current = null;
+          if (msg) setTtsError(msg);
+        }
       },
     });
     if (!handle) {
-      setSpeaking(false);
+      setSpeakingTarget(null);
       setTtsError("Audio playback is not supported on this browser.");
       return;
     }
     speechHandleRef.current = handle;
   };
 
-  // Bulletproof handleListen: Real MP3 Audio -> Cloud Neural2/Journey TTS -> Natural Browser Prosody
-  const handleListen = (e?: React.MouseEvent, customText?: string) => {
-    if (e) e.stopPropagation();
+  const playBufferOrFallback = async (
+    rawBuffer: ArrayBuffer,
+    ctx: AudioContext | null,
+    spokenText: string,
+    target: Exclude<SpeakingTarget, null>,
+    seq: number,
+  ) => {
+    if (listenSeqRef.current !== seq) return;
+
+    // 1. Primary path (iPad/iOS Safari + Desktop + Android): Web Audio API unlocked on tap
+    if (ctx) {
+      try {
+        if (ctx.state === "suspended") {
+          await ctx.resume();
+        }
+        const decoded = await ctx.decodeAudioData(rawBuffer.slice(0));
+        if (listenSeqRef.current !== seq) return;
+        const source = ctx.createBufferSource();
+        source.buffer = decoded;
+        source.connect(ctx.destination);
+        activeBufferSourceRef.current = source;
+        setSpeakingTarget(target);
+        source.onended = () => {
+          if (activeBufferSourceRef.current === source) {
+            activeBufferSourceRef.current = null;
+          }
+          if (listenSeqRef.current === seq) {
+            setSpeakingTarget(null);
+          }
+        };
+        source.start(0);
+        return;
+      } catch {
+        // Fall through to Blob HTMLAudioElement or Browser TTS
+      }
+    }
+
+    // 2. Secondary path: Blob URL on <audio> element
+    const el = audioRef.current;
+    if (el && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      try {
+        const blob = new Blob([rawBuffer], { type: "audio/mpeg" });
+        const blobUrl = URL.createObjectURL(blob);
+        blobUrlRef.current = blobUrl;
+        el.src = blobUrl;
+        el.onended = () => {
+          if (listenSeqRef.current === seq) setSpeakingTarget(null);
+        };
+        el.onerror = () => {
+          if (listenSeqRef.current === seq) speakWithBrowserTts(spokenText, target, seq);
+        };
+        await el.play();
+        if (listenSeqRef.current === seq) setSpeakingTarget(target);
+        return;
+      } catch {
+        // Fall through to Browser de-DE SpeechSynthesis
+      }
+    }
+
+    // 3. Guaranteed fallback: Browser German (de-DE) SpeechSynthesis
+    speakWithBrowserTts(spokenText, target, seq);
+  };
+
+  // iOS/iPadOS Safari + Web audio handler:
+  // Unlocks Web Audio & SpeechSynthesis SYNCHRONOUSLY inside the user tap, fetches `/api/tts`
+  // (with session cookie + Firebase Bearer fallback), and falls back cleanly to browser de-DE TTS.
+  const handleListen = (
+    e?: React.MouseEvent,
+    customText?: string,
+    explicitTarget?: Exclude<SpeakingTarget, null>,
+  ) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
     if (!isMounted || !currentCard) return;
 
+    const target: Exclude<SpeakingTarget, null> =
+      explicitTarget || (customText ? "sentence" : "word");
+
+    // Tap again while the same target is playing -> stop cleanly
+    if (speakingTarget === target) {
+      stopAllPlayback();
+      return;
+    }
+
+    stopAllPlayback();
     setTtsError(null);
-    const spokenText = (
+
+    const rawText = (
       customText ||
       currentCard.frontText ||
       currentCard.german ||
       ""
     ).trim();
+    const spokenText =
+      target === "word" ? cleanFlashcardTermForSpeech(rawText) || rawText : rawText;
     if (!spokenText) return;
 
-    const audioUrl =
-      !customText && currentCard.audioUrl?.trim()
-        ? currentCard.audioUrl.trim()
-        : `/api/tts?text=${encodeURIComponent(spokenText)}&level=${encodeURIComponent(resolvedTrackKey)}`;
+    const seq = listenSeqRef.current;
 
-    const el = audioRef.current;
-    if (el) {
-      try {
-        setSpeaking(true);
-        el.pause();
-        el.currentTime = 0;
-        el.src = audioUrl;
-        const playPromise = el.play();
-        if (playPromise !== undefined) {
-          playPromise
-            .then(() => {
-              setTtsError(null);
-            })
-            .catch(() => {
-              speakWithBrowserTts(spokenText);
-            });
-        }
-      } catch {
-        speakWithBrowserTts(spokenText);
-      }
-    } else {
-      speakWithBrowserTts(spokenText);
+    // SYNCHRONOUS iOS/iPadOS Safari unlock inside user tap gesture stack frame
+    const unlockedCtx = unlockFlashcardAudioOnGesture();
+    const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+    const directCardAudio =
+      target === "word" && !customText && currentCard.audioUrl?.trim()
+        ? currentCard.audioUrl.trim()
+        : null;
+
+    if (isOffline && !directCardAudio) {
+      speakWithBrowserTts(spokenText, target, seq);
+      return;
     }
+
+    primeBrowserSpeechOnGesture();
+    setSpeakingTarget(target);
+
+    const cacheKey = directCardAudio || `${resolvedTrackKey}::${spokenText}`;
+    const cachedBuf = clientTtsAudioCache.get(cacheKey);
+    if (cachedBuf) {
+      void playBufferOrFallback(cachedBuf, unlockedCtx, spokenText, target, seq);
+      return;
+    }
+
+    const audioUrl =
+      directCardAudio ||
+      `/api/tts?text=${encodeURIComponent(spokenText)}&level=${encodeURIComponent(resolvedTrackKey)}`;
+
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(), 5500);
+
+    void (async () => {
+      try {
+        const headers: Record<string, string> = {};
+        try {
+          const fbUser = getFirebaseAuth()?.currentUser;
+          if (fbUser) {
+            const idToken = await fbUser.getIdToken();
+            if (idToken) headers.Authorization = `Bearer ${idToken}`;
+          }
+        } catch {
+          // Proceed with HttpOnly gtf_session cookie
+        }
+
+        const res = await fetch(audioUrl, {
+          method: "GET",
+          credentials: "include",
+          headers,
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        if (listenSeqRef.current !== seq) return;
+
+        const contentType = (res.headers.get("content-type") || "").toLowerCase();
+        if (!res.ok || !contentType.includes("audio")) {
+          speakWithBrowserTts(spokenText, target, seq);
+          return;
+        }
+
+        const buf = await res.arrayBuffer();
+        if (listenSeqRef.current !== seq) return;
+        if (!buf || buf.byteLength < 64) {
+          speakWithBrowserTts(spokenText, target, seq);
+          return;
+        }
+
+        cacheClientTtsBuffer(cacheKey, buf);
+        await playBufferOrFallback(buf, unlockedCtx, spokenText, target, seq);
+      } catch {
+        clearTimeout(timeoutId);
+        if (listenSeqRef.current === seq) {
+          speakWithBrowserTts(spokenText, target, seq);
+        }
+      }
+    })();
   };
 
   const cardKey = currentCard?.id || `card-${safeIndex}`;
   const isMastered = currentCard ? Boolean(masteredIds[currentCard.id]) : false;
+  const isSpeakingWord = speakingTarget === "word";
+  const isSpeakingSentence = speakingTarget === "sentence";
 
   return (
     <div
@@ -706,18 +933,6 @@ function FlashcardEngineInner({
         playsInline
         preload="none"
         className="hidden"
-        onPlay={() => setSpeaking(true)}
-        onPause={() => setSpeaking(false)}
-        onEnded={() => setSpeaking(false)}
-        onError={() => {
-          setSpeaking(false);
-          const fallbackText = (
-            currentCard?.frontText ||
-            currentCard?.german ||
-            ""
-          ).trim();
-          if (fallbackText) speakWithBrowserTts(fallbackText);
-        }}
       />
 
       {/* Header & Top Action Bar */}
@@ -972,18 +1187,28 @@ function FlashcardEngineInner({
             <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#0F4C81]">
               ACTIVE RECALL QUIZ · {(currentQuiz.category || "WORTSCHATZ").toUpperCase()}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700">
                 Question {safeIndex + 1} of {activeQueue.length}
               </span>
               <button
                 type="button"
-                onClick={(e) => handleListen(e)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-white hover:bg-slate-800 transition cursor-pointer"
+                onClick={(e) => handleListen(e, undefined, "word")}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-white hover:bg-slate-800 transition cursor-pointer"
               >
-                <Volume2 className={`h-3.5 w-3.5 ${speaking ? "animate-pulse" : ""}`} />
-                <span>{speaking ? "Speaking…" : "Listen"}</span>
+                <Volume2 className={`h-3.5 w-3.5 ${isSpeakingWord ? "animate-pulse" : ""}`} />
+                <span>{isSpeakingWord ? "Playing Word…" : "Listen (Word)"}</span>
               </button>
+              {currentQuiz.exampleDe && (
+                <button
+                  type="button"
+                  onClick={(e) => handleListen(e, currentQuiz.exampleDe, "sentence")}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#0F4C81] hover:bg-indigo-100 transition cursor-pointer"
+                >
+                  <Volume2 className={`h-3.5 w-3.5 ${isSpeakingSentence ? "animate-pulse" : ""}`} />
+                  <span>{isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1100,26 +1325,43 @@ function FlashcardEngineInner({
                   : `FRONT · ${(currentCard.category || "VOKABEL").toUpperCase()}`}
               </span>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <span
                   key={`fc-counter-${safeIndex}-${activeQueue.length}`}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700"
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700"
                 >
                   {`Card ${safeIndex + 1} of ${activeQueue.length}`}
                 </span>
                 <button
                   type="button"
-                  onClick={(e) => handleListen(e)}
-                  className="relative z-50 cursor-pointer pointer-events-auto inline-flex items-center gap-1.5 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition hover:bg-slate-800 shadow-sm"
-                  title="Listen in German (de-DE)"
+                  onClick={(e) => handleListen(e, undefined, "word")}
+                  className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] transition hover:bg-slate-800 active:scale-[0.98] shadow-sm"
+                  title="Listen to the German word (de-DE)"
                 >
                   <Volume2
-                    className={`h-3.5 w-3.5 text-white ${speaking ? "animate-pulse" : ""}`}
+                    className={`h-3.5 w-3.5 text-white ${isSpeakingWord ? "animate-pulse" : ""}`}
                   />
-                  <span key={`fc-listen-${speaking ? "on" : "off"}`}>
-                    {speaking ? "Speaking..." : "LISTEN (DE)"}
+                  <span key={`fc-listen-word-${isSpeakingWord ? "on" : "off"}`}>
+                    {isSpeakingWord ? "Playing Word…" : "Listen (Word)"}
                   </span>
                 </button>
+                {currentCard.exampleDe && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleListen(e, currentCard.exampleDe, "sentence")}
+                    className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-[#0F4C81] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] transition hover:bg-indigo-100 active:scale-[0.98] shadow-2xs"
+                    title="Hear the full German example sentence (de-DE)"
+                  >
+                    <Volume2
+                      className={`h-3.5 w-3.5 text-[#0F4C81] ${
+                        isSpeakingSentence ? "animate-pulse" : ""
+                      }`}
+                    />
+                    <span key={`fc-listen-sent-${isSpeakingSentence ? "on" : "off"}`}>
+                      {isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1148,9 +1390,27 @@ function FlashcardEngineInner({
                       key={`fc-front-ex-${cardKey}`}
                       className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 space-y-1.5 text-left"
                     >
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
-                        EXAMPLE IN REAL GERMAN LIFE
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
+                          EXAMPLE IN REAL GERMAN LIFE
+                        </p>
+                        {currentCard.exampleDe && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleListen(e, currentCard.exampleDe, "sentence")}
+                            className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition shadow-2xs"
+                          >
+                            <Volume2
+                              className={`h-3.5 w-3.5 text-[#0F4C81] ${
+                                isSpeakingSentence ? "animate-pulse" : ""
+                              }`}
+                            />
+                            <span>
+                              {isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}
+                            </span>
+                          </button>
+                        )}
+                      </div>
                       {currentCard.exampleDe && (
                         <p className="text-sm sm:text-base font-semibold text-slate-900">
                           <span key={`fc-front-exde-${cardKey}`}>
@@ -1202,18 +1462,24 @@ function FlashcardEngineInner({
                       key={`fc-ex-box-${cardKey}`}
                       className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 space-y-1.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
                           EXAMPLE IN REAL GERMAN LIFE
                         </p>
                         {currentCard.exampleDe && (
                           <button
                             type="button"
-                            onClick={(e) => handleListen(e, currentCard.exampleDe)}
-                            className="relative z-50 cursor-pointer pointer-events-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 transition"
+                            onClick={(e) => handleListen(e, currentCard.exampleDe, "sentence")}
+                            className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition shadow-2xs"
                           >
-                            <Volume2 className="h-3 w-3" />
-                            <span>Hear Sentence</span>
+                            <Volume2
+                              className={`h-3.5 w-3.5 text-[#0F4C81] ${
+                                isSpeakingSentence ? "animate-pulse" : ""
+                              }`}
+                            />
+                            <span>
+                              {isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}
+                            </span>
                           </button>
                         )}
                       </div>

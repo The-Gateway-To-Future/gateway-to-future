@@ -198,9 +198,9 @@ export function getModuleStaticMeta(
 } {
   if (moduleSlug === "01-vocabulary") {
     return {
-      title: `${info.label} Vocabulary & Active Recall`,
+      title: `${info.label} Core Vocabulary & Flashcards`,
       subtitle:
-        "Master core words, plural forms, articles, and Hindi/English memory cues with native de-DE audio.",
+        "Master essential words, articles, and real-life example sentences with native German audio and plain English meanings.",
       eyebrow: `${info.label} · SUBDIVISION 01`,
       theme: "academy",
     };
@@ -209,10 +209,10 @@ export function getModuleStaticMeta(
     return {
       title: info.isStudienkolleg
         ? `${info.label} Syllabus, Formulas & C-Tests`
-        : `${info.label} Grammar Architecture`,
+        : `${info.label} Step-by-Step Grammar Lessons`,
       subtitle: info.isStudienkolleg
-        ? "Structured university formulas (ohne Taschenrechner), 2-semester syllabus, and academic C-Test dossiers."
-        : "Master German sentence architecture, 122 Säulen pillars, and interactive grammar dossiers.",
+        ? "Structured university formulas (ohne Taschenrechner), 2-semester syllabus, and academic C-Test practice."
+        : "Clear German sentence rules, practical examples, and guided grammar lessons explained in plain English.",
       eyebrow: `${info.label} · SUBDIVISION 02`,
       theme: "grammar",
     };
@@ -220,18 +220,18 @@ export function getModuleStaticMeta(
   if (moduleSlug === "03-hoeren-lesen") {
     return {
       title: info.isPflege
-        ? `${info.label} Clinical Dialogues & Hören Lab`
-        : `${info.label} Hören & Lesen Lab`,
+        ? `${info.label} Clinical Dialogues & Listening Lab`
+        : `${info.label} Listening & Reading Lessons (Hören & Lesen)`,
       subtitle:
-        "Focused studio listening comprehension, active shadowing, cloze dictation, and reading analysis.",
+        "Real-life German audio dialogues, reading passages, shadowing practice, and comprehension questions.",
       eyebrow: `${info.label} · SUBDIVISION 03`,
       theme: "audio",
     };
   }
   return {
-    title: `${info.label} Official Modelltests`,
+    title: `${info.label} Full Practice Exams (Modelltests)`,
     subtitle:
-      "Timed Goethe, telc, and Aufnahmeprüfung exam simulations across Lesen, Hören, Schreiben, and Sprechen.",
+      "Timed Goethe, telc, and Aufnahmeprüfung exam simulations across Reading, Listening, Writing, and Speaking.",
     eyebrow: `${info.label} · SUBDIVISION 04`,
     theme: "exam",
   };
@@ -244,55 +244,55 @@ export function getFallbackSubdivisionsForLevel(rawLevel: string): SubdivisionFo
     ? "02 · Syllabus, Formulas & C-Test Grammar"
     : info.isPflege
       ? "02 · Clinical Grammar & Documentation"
-      : "02 · Grammar Pillars (122 Säulen)";
+      : "02 · Step-by-Step Grammar Lessons";
   const labTitle = info.isPflege
     ? "03 · Clinical Dialogues, Hören & ISBAR Lab"
-    : "03 · Hören & Lesen Lab";
+    : "03 · Listening & Reading Lessons (Hören & Lesen)";
 
   return [
     {
       slug: "01-vocabulary",
       indexLabel: "SUBDIVISION 01 · VOCABULARY",
       title: "01 · Core Vocabulary & Flashcards",
-      subtitle: `Active recall decks for ${info.label} with native de-DE studio pronunciation and Hindi/English memory anchors.`,
+      subtitle: `Essential ${info.label} words, articles, and example sentences with native German audio and plain English meanings.`,
       badge: isTrackComingSoon ? "COMING SOON" : "CORE DECKS",
       theme: "academy",
       href: `/academy/${info.levelKey}/01-vocabulary`,
-      metaItems: ["Native de-DE Audio", "Spaced Recall"],
+      metaItems: ["Word + Sentence Audio", "Plain English"],
       comingSoon: isTrackComingSoon,
     },
     {
       slug: "02-grammar",
-      indexLabel: "SUBDIVISION 02 · ARCHITECTURE",
+      indexLabel: "SUBDIVISION 02 · GRAMMAR",
       title: grammarTitle,
       subtitle: info.isStudienkolleg
-        ? `Structured ${info.label} university syllabus, textbook formula sheets (ohne Taschenrechner), and academic C-Test dossiers.`
-        : `Structured ${info.label} grammar dossiers, 122 Säulen foundations, and interactive chapter workbooks.`,
-      badge: isTrackComingSoon ? "COMING SOON" : "122 SÄULEN",
+        ? `Structured ${info.label} university syllabus, textbook formula sheets (ohne Taschenrechner), and academic C-Test practice.`
+        : `Clear ${info.label} German grammar lessons, sentence structure rules, and guided practice workbooks.`,
+      badge: isTrackComingSoon ? "COMING SOON" : "GRAMMAR LESSONS",
       theme: "grammar",
       href: `/academy/${info.levelKey}/02-grammar`,
       metaItems: info.isStudienkolleg
         ? ["Formelsammlung", "Ohne Taschenrechner"]
-        : ["122 Säulen", "PDF Dossiers"],
+        : ["Clear English Rules", "Guided Practice"],
       comingSoon: isTrackComingSoon,
     },
     {
       slug: "03-hoeren-lesen",
-      indexLabel: "SUBDIVISION 03 · COMPREHENSION LAB",
+      indexLabel: "SUBDIVISION 03 · LISTENING & READING",
       title: labTitle,
-      subtitle: `Focused ${info.label} studio listening tracks, reading passages, shadowing, and interactive comprehension drills.`,
+      subtitle: `Real-life ${info.label} German listening tracks, reading passages, shadowing, and comprehension lessons.`,
       badge: isTrackComingSoon ? "COMING SOON" : "STUDIO AUDIO",
       theme: "audio",
       href: `/academy/${info.levelKey}/03-hoeren-lesen`,
-      metaItems: ["SHA-Verified Audio", "Shadowing Lab"],
+      metaItems: ["Studio German Audio", "Reading & Shadowing"],
       comingSoon: isTrackComingSoon,
     },
     {
       slug: "04-modelltests",
-      indexLabel: "SUBDIVISION 04 · EXAM SIMULATOR",
-      title: "04 · Official Modelltests & Past Papers",
-      subtitle: `Timed Goethe/telc ${info.label} exam rooms across Lesen, Hören, Schreiben, and AI-evaluated Sprechen.`,
-      badge: isTrackComingSoon ? "COMING SOON" : "PROCTOR EXAMS",
+      indexLabel: "SUBDIVISION 04 · PRACTICE EXAMS",
+      title: "04 · Full Practice Exams (Modelltests)",
+      subtitle: `Timed Goethe/telc ${info.label} exam rooms across Reading, Listening, Writing, and AI-evaluated Speaking.`,
+      badge: isTrackComingSoon ? "COMING SOON" : "PRACTICE EXAMS",
       theme: "exam",
       href: `/academy/${info.levelKey}/04-modelltests`,
       metaItems: ["Focus Timer", "AI Grading"],

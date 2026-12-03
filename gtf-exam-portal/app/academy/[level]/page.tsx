@@ -37,7 +37,7 @@ export default function AcademyLevelSubdivisionsPage() {
     setDynamicChapters([]);
     setLoaded(false);
 
-    const cacheKey = `gtf_curr_lvl_v3_${info.levelKey}`;
+    const cacheKey = `gtf_curr_lvl_v5_${info.levelKey}`;
     try {
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) {
@@ -170,9 +170,9 @@ export default function AcademyLevelSubdivisionsPage() {
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 pb-3.5">
             <div className="space-y-1">
               <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600">
-                02 / DIGITAL TEXTBOOK ARCHIVE
+                02 / COMPLETE LESSON INDEX
               </p>
-              <h2 className="gtf-section-title">{info.label} Chapters &amp; Factory Dossiers</h2>
+              <h2 className="gtf-section-title">{info.label} Sequential Lessons</h2>
             </div>
             <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-600 shadow-2xs">
               {loaded ? `${dynamicChapters.length} Available` : "Syncing Catalog…"}

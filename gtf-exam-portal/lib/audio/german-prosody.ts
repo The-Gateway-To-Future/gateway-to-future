@@ -178,15 +178,31 @@ export function textToNaturalGermanSsml(
 }
 
 /**
+ * Strips pure dictionary/grammar annotations in parentheses on flashcard headwords
+ * (e.g. `die Anmeldung (-en)` -> `die Anmeldung`, `weil (+ Verb am Ende)` -> `weil`)
+ * while keeping real spoken German parentheticals like `das Gleis (Gleis vier)`.
+ */
+export function cleanFlashcardTermForSpeech(rawText: string): string {
+  return normalizeGermanForSpeech(
+    (rawText || "")
+      .replace(/\(\s*(?:[-+¨]|Pl\.|Sg\.|m\.|f\.|n\.|ugs\.|formell|informell)[^)]*\)/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}
+
+/**
  * Splits multi-sentence German text into natural breath-group chunks for Web Speech API
  * fallback so sentences have organic micro-pauses instead of flat robotic run-on pacing.
+ * Lookbehind-free so older iOS/iPadOS Safari (< 16.4) never fails to parse the JS bundle.
  */
 export function splitGermanIntoSpeechChunks(rawText: string): string[] {
   const cleaned = normalizeGermanForSpeech(rawText);
   if (!cleaned) return [];
 
   const parts = cleaned
-    .split(/(?<=[.!?…])\s+(?=[A-ZÄÖÜ0-9„"'(])/)
+    .replace(/([.!?…]+)\s+(?=[A-ZÄÖÜ0-9„"'(])/g, "$1\n")
+    .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -270,8 +286,57 @@ export interface BrowserSpeechHandle {
 }
 
 /**
+ * Prevents Safari/Chrome garbage collection from collecting active utterances mid-speech
+ * (which otherwise suppresses `onend` and cuts off sentences prematurely).
+ */
+const activeBrowserUtterances = new Set<SpeechSynthesisUtterance>();
+let browserSpeechPrimed = false;
+
+export function isIosOrIpadSafari(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/iPad|iPhone|iPod/i.test(ua)) return true;
+  // iPadOS 13+ desktop-class Safari reports MacIntel with multi-touch points
+  return navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1;
+}
+
+/**
+ * Call synchronously inside a user tap handler on iOS/iPadOS to resume WebKit's speech engine
+ * without cancelling active speech.
+ */
+export function primeBrowserSpeechOnGesture(): void {
+  if (
+    browserSpeechPrimed ||
+    typeof window === "undefined" ||
+    !("speechSynthesis" in window) ||
+    typeof SpeechSynthesisUtterance === "undefined"
+  ) {
+    return;
+  }
+  browserSpeechPrimed = true;
+  try {
+    const synth = window.speechSynthesis;
+    synth.getVoices();
+    synth.resume();
+    if (!synth.speaking && !synth.pending) {
+      const primer = new SpeechSynthesisUtterance(" ");
+      primer.lang = "de-DE";
+      primer.volume = 0;
+      primer.rate = 2;
+      activeBrowserUtterances.add(primer);
+      primer.onend = () => activeBrowserUtterances.delete(primer);
+      primer.onerror = () => activeBrowserUtterances.delete(primer);
+      synth.speak(primer);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
  * Speaks German text via browser `SpeechSynthesis` with CEFR-level pacing, best neural
- * `de-DE` voice selection, and natural inter-sentence breath pauses.
+ * `de-DE` voice selection, and iOS/iPadOS Safari safe queuing (never calls `cancel()` + `speak()`
+ * in the same tick when idle, and avoids async `setTimeout` chunk drops on iOS WebKit).
  */
 export function speakNaturalGermanBrowser(params: {
   text: string;
@@ -289,13 +354,21 @@ export function speakNaturalGermanBrowser(params: {
     return null;
   }
 
-  const chunks = splitGermanIntoSpeechChunks(params.text);
+  const iosDevice = isIosOrIpadSafari();
+  const cleanedFull = normalizeGermanForSpeech(params.text);
+  if (!cleanedFull) return null;
+
+  // On iOS/iPadOS WebKit, speak as a single utterance so sentence #2 is never blocked
+  // by Safari's user-gesture check inside a `setTimeout` callback.
+  const chunks = iosDevice ? [cleanedFull] : splitGermanIntoSpeechChunks(params.text);
   if (chunks.length === 0) return null;
 
   const synth = window.speechSynthesis;
   const profile = getNaturalProsodyProfile(params.level);
   let cancelled = false;
   let gapTimer: ReturnType<typeof setTimeout> | null = null;
+  let startFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  let cancelFlushTimer: ReturnType<typeof setTimeout> | null = null;
   let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
 
   const clearTimers = () => {
@@ -303,14 +376,24 @@ export function speakNaturalGermanBrowser(params: {
       clearTimeout(gapTimer);
       gapTimer = null;
     }
+    if (startFallbackTimer) {
+      clearTimeout(startFallbackTimer);
+      startFallbackTimer = null;
+    }
+    if (cancelFlushTimer) {
+      clearTimeout(cancelFlushTimer);
+      cancelFlushTimer = null;
+    }
     if (watchdogTimer) {
       clearTimeout(watchdogTimer);
       watchdogTimer = null;
     }
   };
 
+  let hadActiveQueue = false;
   try {
-    if (synth.speaking || synth.pending) {
+    hadActiveQueue = Boolean(synth.speaking || synth.pending);
+    if (hadActiveQueue) {
       synth.cancel();
     }
     synth.resume();
@@ -327,6 +410,12 @@ export function speakNaturalGermanBrowser(params: {
   })();
 
   let startedOnce = false;
+  const notifyStart = () => {
+    if (!startedOnce && !cancelled) {
+      startedOnce = true;
+      params.onStart?.();
+    }
+  };
 
   const speakChunkAt = (idx: number) => {
     if (cancelled) return;
@@ -338,7 +427,8 @@ export function speakNaturalGermanBrowser(params: {
 
     const chunkText = chunks[idx];
     const utterance = new SpeechSynthesisUtterance(chunkText);
-    utterance.lang = "de-DE";
+    activeBrowserUtterances.add(utterance);
+    utterance.lang = bestVoice?.lang || "de-DE";
     utterance.rate = profile.speakingRate;
     utterance.pitch = 1.0;
     utterance.volume = 1.0;
@@ -346,9 +436,10 @@ export function speakNaturalGermanBrowser(params: {
       utterance.voice = bestVoice;
     }
 
-    const estimatedMs = Math.max(4500, chunkText.length * 110);
+    const estimatedMs = Math.max(5000, chunkText.length * 115);
     if (watchdogTimer) clearTimeout(watchdogTimer);
     watchdogTimer = setTimeout(() => {
+      activeBrowserUtterances.delete(utterance);
       if (cancelled) return;
       try {
         synth.cancel();
@@ -363,13 +454,11 @@ export function speakNaturalGermanBrowser(params: {
     }, estimatedMs);
 
     utterance.onstart = () => {
-      if (!startedOnce) {
-        startedOnce = true;
-        params.onStart?.();
-      }
+      notifyStart();
     };
 
     utterance.onend = () => {
+      activeBrowserUtterances.delete(utterance);
       if (cancelled) return;
       if (watchdogTimer) {
         clearTimeout(watchdogTimer);
@@ -386,6 +475,7 @@ export function speakNaturalGermanBrowser(params: {
     };
 
     utterance.onerror = (ev) => {
+      activeBrowserUtterances.delete(utterance);
       clearTimers();
       if (cancelled) return;
       if (ev.error !== "interrupted" && ev.error !== "canceled") {
@@ -396,19 +486,31 @@ export function speakNaturalGermanBrowser(params: {
     };
 
     try {
+      synth.resume();
       synth.speak(utterance);
+      // Ensure visible playing indicator even on mobile WebKit builds that delay `onstart`
+      if (idx === 0) {
+        startFallbackTimer = setTimeout(notifyStart, 100);
+      }
     } catch {
+      activeBrowserUtterances.delete(utterance);
       clearTimers();
       params.onError?.("Browser speech synthesis failed.");
     }
   };
 
-  speakChunkAt(0);
+  // On iOS WebKit, calling synth.cancel() + synth.speak() in the same tick cancels the new utterance.
+  if (iosDevice && hadActiveQueue) {
+    cancelFlushTimer = setTimeout(() => speakChunkAt(0), 50);
+  } else {
+    speakChunkAt(0);
+  }
 
   return {
     cancel: () => {
       cancelled = true;
       clearTimers();
+      activeBrowserUtterances.clear();
       try {
         synth.cancel();
       } catch {
