@@ -6,6 +6,7 @@ import type {
   WorkbookContentType,
   WorkbookQuestion,
 } from "./types";
+import { shuffleWorkbookMcqs } from "@/lib/exam/shuffle-options";
 import { GRAMMAR_PILLAR_FLASHCARD_DECKS } from "@/lib/flashcard-decks-data";
 import {
   A1_EXPANSION_LABS,
@@ -14,6 +15,11 @@ import {
   B2_EXPANSION_LABS,
 } from "@/lib/curriculum-expansion";
 import {
+  C1_CORE_LABS,
+  C1_GRAMMAR_PILLARS,
+  FRESH_A1_TO_B2_LABS,
+} from "@/lib/content-expansion/c1-curriculum";
+import {
   HOEREN_LAB_SCRIPTS,
   hoerenLabAudioUrl,
   type HoerenLabScript,
@@ -21,7 +27,7 @@ import {
 
 export interface CurriculumLabMeta {
   id: string;
-  level: "a1" | "a2" | "b1" | "b2";
+  level: "a1" | "a2" | "b1" | "b2" | "c1";
   index: number;
   indexLabel: string;
   title: string;
@@ -4633,6 +4639,7 @@ export const ALL_GRAMMAR_PILLARS: CurriculumLabMeta[] = [
   ...A2_GRAMMAR_PILLARS,
   ...B1_GRAMMAR_PILLARS,
   ...B2_GRAMMAR_PILLARS,
+  ...C1_GRAMMAR_PILLARS,
 ];
 
 export const GRAMMAR_PILLARS_MAP = new Map<string, CurriculumLabMeta>(
@@ -4650,6 +4657,8 @@ export function getGrammarPillarsForLevel(level: string): CurriculumLabMeta[] {
       return B1_GRAMMAR_PILLARS;
     case "b2":
       return B2_GRAMMAR_PILLARS;
+    case "c1":
+      return C1_GRAMMAR_PILLARS;
     default:
       return [];
   }
@@ -4684,12 +4693,22 @@ for (const lab of [...A1_CORE_LABS, ...A2_CORE_LABS, ...B1_CORE_LABS, ...B2_CORE
   bindHoerenLabAudio(lab);
 }
 
-// Map of all 40 exam labs by ID (strictly Hören / Lesen / Schreiben / Sprechen / Modelltest)
+const A1_FRESH = FRESH_A1_TO_B2_LABS.filter((l) => l.level === "a1");
+const A2_FRESH = FRESH_A1_TO_B2_LABS.filter((l) => l.level === "a2");
+const B1_FRESH = FRESH_A1_TO_B2_LABS.filter((l) => l.level === "b1");
+const B2_FRESH = FRESH_A1_TO_B2_LABS.filter((l) => l.level === "b2");
+
+// Map of all exam & reading/listening labs across A1–C1
 export const ALL_CORE_LABS: CurriculumLabMeta[] = [
   ...A1_CORE_LABS,
+  ...A1_FRESH,
   ...A2_CORE_LABS,
+  ...A2_FRESH,
   ...B1_CORE_LABS,
+  ...B1_FRESH,
   ...B2_CORE_LABS,
+  ...B2_FRESH,
+  ...C1_CORE_LABS,
 ];
 
 export const CORE_LABS_MAP = new Map<string, CurriculumLabMeta>(
@@ -4700,13 +4719,15 @@ export function getCoreLabsForLevel(level: string): CurriculumLabMeta[] {
   const lvl = (level || "a1").toLowerCase().trim();
   switch (lvl) {
     case "a1":
-      return A1_CORE_LABS;
+      return [...A1_CORE_LABS, ...A1_FRESH];
     case "a2":
-      return A2_CORE_LABS;
+      return [...A2_CORE_LABS, ...A2_FRESH];
     case "b1":
-      return B1_CORE_LABS;
+      return [...B1_CORE_LABS, ...B1_FRESH];
     case "b2":
-      return B2_CORE_LABS;
+      return [...B2_CORE_LABS, ...B2_FRESH];
+    case "c1":
+      return C1_CORE_LABS;
     default:
       return [];
   }
@@ -4746,9 +4767,9 @@ export function getCoreLabById(id: string, levelHint?: string): CurriculumLabMet
   if (explicitLabMatch) {
     const rawLvl = explicitLabMatch[1] || levelHint || "";
     const inferredLevel =
-      rawLvl === "a1" || rawLvl === "a2" || rawLvl === "b1" || rawLvl === "b2"
+      rawLvl === "a1" || rawLvl === "a2" || rawLvl === "b1" || rawLvl === "b2" || rawLvl === "c1"
         ? rawLvl
-        : levelHint === "a1" || levelHint === "a2" || levelHint === "b1" || levelHint === "b2"
+        : levelHint === "a1" || levelHint === "a2" || levelHint === "b1" || levelHint === "b2" || levelHint === "c1"
         ? levelHint
         : undefined;
 
@@ -4766,7 +4787,7 @@ export function getCoreLabById(id: string, levelHint?: string): CurriculumLabMet
 
 export function convertLabToWorkbook(lab: CurriculumLabMeta): Workbook {
   const isGrammar = lab.contentType === "grammar";
-  return {
+  const base: Workbook = {
     id: lab.id,
     title: lab.title,
     subtitle: lab.subtitle,
@@ -4788,4 +4809,5 @@ export function convertLabToWorkbook(lab: CurriculumLabMeta): Workbook {
     flashcards: isGrammar ? (lab.flashcards || []) : [],
     questions: isGrammar ? [] : lab.questions,
   };
+  return isGrammar ? base : shuffleWorkbookMcqs(base);
 }

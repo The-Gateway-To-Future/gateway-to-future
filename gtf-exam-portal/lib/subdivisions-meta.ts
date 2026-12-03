@@ -72,7 +72,7 @@ export interface SubdivisionTopicItem {
 export function getLevelInfo(rawLevel: string): LevelHierarchyInfo {
   const key = (rawLevel || "a1").toLowerCase().trim();
 
-  if (key === "a1" || key === "a2" || key === "b1" || key === "b2") {
+  if (key === "a1" || key === "a2" || key === "b1" || key === "b2" || key === "c1") {
     const meta = LEVEL_META[key];
     return {
       levelKey: key,

@@ -30,7 +30,7 @@ export interface HoerenDistractorRule {
 }
 
 export interface HoerenComprehensionGuide {
-  level: "a1" | "a2" | "b1" | "b2";
+  level: "a1" | "a2" | "b1" | "b2" | "c1";
   examFormat: string;
   playbackRule: string;
   highFrequencySignals: string[];

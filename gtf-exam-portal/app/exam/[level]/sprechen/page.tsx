@@ -26,6 +26,10 @@ import {
   type ExamMode,
 } from "@/lib/client-storage";
 import { isLevel, type Level } from "@/lib/config";
+import {
+  speakNaturalGermanBrowser,
+  type BrowserSpeechHandle,
+} from "@/lib/audio/german-prosody";
 import { recordGamificationEvent } from "@/lib/gamification/store";
 import type { ExamTest, SprechenEvaluation, SprechenTeil } from "@/lib/types";
 
@@ -63,6 +67,7 @@ function SprechenExamPageInner() {
   const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<number | null>(null);
   const examinerAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speechHandleRef = useRef<BrowserSpeechHandle | null>(null);
   const isExamMode = examMode === "exam";
 
   useEffect(() => {
@@ -76,7 +81,7 @@ function SprechenExamPageInner() {
       st.examMode === "exam" && (st.expiredSections || []).includes("sprechen"),
     );
 
-    const cacheKey = `gtf_exam_test_${level}_${testId}`;
+    const cacheKey = `gtf_exam_test_v5_${level}_${testId}`;
     let hadCache = false;
     // 1. Instant cache check for <100ms load
     try {
@@ -155,29 +160,24 @@ function SprechenExamPageInner() {
     setExaminerPlaying(false);
   }, [activeTeilIdx]);
 
-  // Native browser German SpeechSynthesis fallback when /api/tts returns 503 or offline
+  // Native browser German SpeechSynthesis fallback with CEFR prosody & breath pauses
   const speakWithBrowserFallback = (scriptText: string): boolean => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(scriptText);
-      utterance.lang = "de-DE";
-      utterance.rate = 0.92;
-      const voices = window.speechSynthesis.getVoices();
-      const deVoice = voices.find((v) => v.lang.toLowerCase().startsWith("de"));
-      if (deVoice) utterance.voice = deVoice;
-      utterance.onstart = () => {
+    speechHandleRef.current?.cancel();
+    const handle = speakNaturalGermanBrowser({
+      text: scriptText,
+      level,
+      preferredGender: "female",
+      onStart: () => {
         setExaminerPlaying(true);
         setExaminerPlayedOnce(true);
-      };
-      utterance.onend = () => setExaminerPlaying(false);
-      utterance.onerror = () => setExaminerPlaying(false);
-      window.speechSynthesis.speak(utterance);
-      setErrorMsg(null);
-      return true;
-    } catch {
-      return false;
-    }
+      },
+      onEnd: () => setExaminerPlaying(false),
+      onError: () => setExaminerPlaying(false),
+    });
+    if (!handle) return false;
+    speechHandleRef.current = handle;
+    setErrorMsg(null);
+    return true;
   };
 
   // iOS/iPadOS-safe MP3 examiner audio handler with instant browser de-DE fallback
@@ -185,7 +185,7 @@ function SprechenExamPageInner() {
     if (!currentTeil) return;
     const mp3Src = currentTeil.examinerAudioToken
       ? `/api/drive/stream-audio?token=${encodeURIComponent(currentTeil.examinerAudioToken)}`
-      : `/api/tts?text=${encodeURIComponent(currentTeil.examinerScript)}`;
+      : `/api/tts?text=${encodeURIComponent(currentTeil.examinerScript)}&level=${encodeURIComponent(level)}`;
 
     if (typeof navigator !== "undefined" && navigator.onLine === false && !currentTeil.examinerAudioToken) {
       if (speakWithBrowserFallback(currentTeil.examinerScript)) return;

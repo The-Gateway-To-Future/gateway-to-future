@@ -37,12 +37,19 @@ function resolveActiveCefrLevel(
   completedSteps?: string[],
 ): ActiveCefrLevel {
   const normCourse = (course || "").trim().toLowerCase();
-  if (normCourse === "a1" || normCourse === "a2" || normCourse === "b1" || normCourse === "b2") {
+  if (
+    normCourse === "a1" ||
+    normCourse === "a2" ||
+    normCourse === "b1" ||
+    normCourse === "b2" ||
+    normCourse === "c1"
+  ) {
     return normCourse;
   }
 
   if (Array.isArray(completedSteps) && completedSteps.length > 0) {
     const joined = completedSteps.join(" ").toLowerCase();
+    if (joined.includes("c1-")) return "c1";
     if (joined.includes("b2-")) return "b2";
     if (joined.includes("b1-")) return "b1";
     if (joined.includes("a2-")) return "a2";
@@ -124,14 +131,14 @@ export default function DashboardHubPage() {
             <SubdivisionCard
               indexLabel="01 · LANGUAGE"
               title="German Language Academy"
-              subtitle="Master A1 through B2 German with focused flashcard decks, 122 Säulen grammar dossiers, studio Hören labs, and Goethe/telc Modelltests."
+              subtitle="Master A1 through C1 German with focused flashcard decks, 122 Säulen & C1 Hochschule grammar dossiers, studio Hören labs, and Goethe/telc Modelltests."
               href="/academy"
               ctaLabel="Open Academy"
               theme="academy"
               accentTone="amber"
               imageUrl={HEADER_IMAGES.b1}
-              badge="CEFR A1 – B2"
-              metaItems={["4 Levels", "122 Säulen", "Goethe / telc"]}
+              badge="CEFR A1 – C1"
+              metaItems={["5 Levels", "A1 – C1", "Goethe / telc"]}
             />
 
             <SubdivisionCard

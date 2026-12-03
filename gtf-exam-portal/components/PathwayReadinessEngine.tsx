@@ -72,7 +72,7 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
   const [savingMilestone, setSavingMilestone] = useState<string | null>(null);
   const [mistakeRadar, setMistakeRadar] = useState<MistakeRadarSummary | null>(null);
   const [examStates, setExamStates] = useState<
-    Partial<Record<"a1" | "a2" | "b1" | "b2", StoredExamState | null>>
+    Partial<Record<"a1" | "a2" | "b1" | "b2" | "c1", StoredExamState | null>>
   >({});
 
   // On-demand AI Pathway Readiness Guidance state
@@ -108,6 +108,7 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
       a2: loadExamState("a2"),
       b1: loadExamState("b1"),
       b2: loadExamState("b2"),
+      c1: loadExamState("c1"),
     });
 
     const onProgress = (ev: Event) => {

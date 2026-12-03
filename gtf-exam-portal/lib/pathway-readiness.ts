@@ -360,13 +360,13 @@ export function applyTrackSelectionToSteps(
 }
 
 function summarizeExamActivity(
-  examStates: Partial<Record<"a1" | "a2" | "b1" | "b2", StoredExamState | null>>,
+  examStates: Partial<Record<"a1" | "a2" | "b1" | "b2" | "c1", StoredExamState | null>>,
 ): { attemptedLevels: string[]; evalAvgPercent: number; totalAnsweredObjective: number } {
   const attemptedLevels: string[] = [];
   let totalAnsweredObjective = 0;
   const aiScores: number[] = [];
 
-  for (const lvl of ["a1", "a2", "b1", "b2"] as const) {
+  for (const lvl of ["a1", "a2", "b1", "b2", "c1"] as const) {
     const st = examStates[lvl];
     if (!st) continue;
     const lesenCount = Object.keys(st.lesenAnswers || {}).length;
@@ -400,13 +400,13 @@ export function computePathwayReadiness(params: {
   masteredFlashcardsCount: number;
   currentStreak: number;
   mistakeRadar?: MistakeRadarSummary | null;
-  examStates?: Partial<Record<"a1" | "a2" | "b1" | "b2", StoredExamState | null>>;
+  examStates?: Partial<Record<"a1" | "a2" | "b1" | "b2" | "c1", StoredExamState | null>>;
 }): PathwayReadinessBreakdown {
   const track = PATHWAY_TRACKS[params.trackId] || PATHWAY_TRACKS.studienkolleg_uni;
   const stepSet = new Set(params.completedSteps || []);
 
   // 1. Pillar 1: CEFR & Exam Readiness (0–40 pts)
-  const cefrStepPrefixes = ["A1-Step", "A2-Step", "B1-Step", "B2-Step"];
+  const cefrStepPrefixes = ["A1-Step", "A2-Step", "B1-Step", "B2-Step", "C1-Step"];
   const completedCefrSteps = (params.completedSteps || []).filter((s) =>
     cefrStepPrefixes.some((pref) => s.startsWith(pref)),
   ).length; // up to 12 core steps across A1–B2

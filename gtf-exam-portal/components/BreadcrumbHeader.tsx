@@ -25,6 +25,7 @@ export const HEADER_IMAGES = {
   a2: "/images/headers/a2-header.jpg",
   b1: "/images/headers/b1-header.jpg",
   b2: "/images/headers/b2-header.jpg",
+  c1: "/images/headers/studienkolleg-header.jpg",
   studienkolleg: "/images/headers/studienkolleg-header.jpg",
   pflege: "/images/headers/pflege-header.jpg",
   hub: "/images/headers/berlin-hub-header.jpg",
@@ -46,6 +47,7 @@ export function resolveHeaderImage(levelOrTheme?: string): string {
   if (key === "a2") return HEADER_IMAGES.a2;
   if (key === "b1") return HEADER_IMAGES.b1;
   if (key === "b2") return HEADER_IMAGES.b2;
+  if (key === "c1") return HEADER_IMAGES.c1;
   if (
     key === "studienkolleg" ||
     key === "t_kurs" ||
@@ -94,86 +96,107 @@ export function BreadcrumbHeader({
   const safeCrumbs = Array.isArray(breadcrumbs) ? breadcrumbs.filter(Boolean) : [];
 
   return (
-    <section className="relative w-full overflow-hidden border-b border-slate-800/80 bg-slate-950 py-8 sm:py-12 px-4 sm:px-8 text-white">
-      {/* Layer 1: Themed Photographic Background with Subtle Blur */}
+    <section className="relative w-full overflow-hidden border-b border-white/[0.08] bg-[#060B16] py-5 sm:py-7 lg:py-8 px-4 sm:px-8 text-white">
+      {/* Layer 1: Architectural Photographic Background (crisp, non-muddy) */}
       <div
-        className="pointer-events-none absolute inset-0 bg-cover bg-center blur-[2px] scale-105 opacity-95"
+        className="pointer-events-none absolute inset-0 bg-cover bg-center scale-[1.03] opacity-75 saturate-[1.06] blur-[1px]"
         style={{ backgroundImage: `url('${bgUrl}')` }}
         aria-hidden="true"
       />
 
-      {/* Layer 2: Rich Dark Gradient Overlay for Crisp White Contrast */}
+      {/* Layer 2: Dual-Layer Atmospheric Navy-Slate Scrim (preserves luminance & depth) */}
       <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-900/65 to-slate-950/75"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#040915]/[0.92] via-[#081326]/[0.68] to-[#061122]/[0.48]"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#040915]/[0.88] via-transparent to-[#040915]/[0.32]"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(148,163,184,0.14),transparent_58%)]"
         aria-hidden="true"
       />
 
-      {/* Layer 3: Subtle Vertical Depth Vignette */}
-      <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-slate-950/35"
-        aria-hidden="true"
-      />
-
-      <div className="relative z-10 mx-auto max-w-6xl space-y-4 sm:space-y-5">
-        {/* Top Row: Breadcrumb Trail & Optional Right Badge */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <nav
-            aria-label="Breadcrumb"
-            className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-200/85"
-          >
+      <div className="relative z-10 mx-auto max-w-6xl space-y-3.5 sm:space-y-4">
+        {/* Single-Row Utility Bar: Back + Breadcrumb + Division Tag + Mode Badge */}
+        <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5 sm:pb-3">
+          <div className="flex items-center gap-2 min-w-0">
             {backHref && (
               <Link
                 href={backHref}
-                className="mr-2 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white backdrop-blur-md transition hover:border-white/40 hover:bg-white/20"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.07] px-2.5 sm:px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-100 backdrop-blur-md transition-all duration-150 hover:border-white/25 hover:bg-white/[0.14] active:scale-[0.98] shrink-0"
               >
-                <ArrowLeft className="h-3 w-3 text-white" />
+                <ArrowLeft className="h-3 w-3 text-slate-300 shrink-0" />
                 <span>{backLabel}</span>
               </Link>
             )}
 
-            {safeCrumbs.map((crumb, idx) => {
-              const isLast = idx === safeCrumbs.length - 1;
-              return (
-                <span key={`${crumb.label}-${idx}`} className="inline-flex items-center gap-1.5 min-w-0">
-                  {idx > 0 && (
-                    <ChevronRight className="h-3 w-3 text-white/45 shrink-0" aria-hidden="true" />
-                  )}
-                  {crumb.href && !isLast ? (
-                    <Link
-                      href={crumb.href}
-                      className="truncate max-w-[160px] sm:max-w-none text-slate-200/85 hover:text-white transition-colors"
-                    >
-                      {crumb.label}
-                    </Link>
-                  ) : (
-                    <span
-                      className={`truncate max-w-[200px] sm:max-w-none ${
-                        isLast ? "text-white font-bold" : "text-slate-200/80"
-                      }`}
-                    >
-                      {crumb.label}
-                    </span>
-                  )}
-                </span>
-              );
-            })}
-          </nav>
+            <nav
+              aria-label="Breadcrumb"
+              className={`${
+                rightBadge ? "hidden sm:flex" : "flex"
+              } items-center gap-1 min-w-0 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-400`}
+            >
+              {safeCrumbs.map((crumb, idx) => {
+                const isLast = idx === safeCrumbs.length - 1;
+                return (
+                  <span key={`${crumb.label}-${idx}`} className="inline-flex items-center gap-1 min-w-0">
+                    {idx > 0 && (
+                      <ChevronRight className="h-3 w-3 text-white/35 shrink-0" aria-hidden="true" />
+                    )}
+                    {crumb.href && !isLast ? (
+                      <Link
+                        href={crumb.href}
+                        className="truncate max-w-[120px] sm:max-w-[180px] text-slate-400 hover:text-white transition-colors"
+                      >
+                        {crumb.label}
+                      </Link>
+                    ) : (
+                      <span
+                        className={`truncate max-w-[155px] sm:max-w-[260px] ${
+                          isLast ? "text-slate-100" : "text-slate-400"
+                        }`}
+                      >
+                        {crumb.label}
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
+            </nav>
 
-          {rightBadge && <div className="shrink-0">{rightBadge}</div>}
+            {rightBadge && (eyebrow || safeCrumbs.length > 0) && (
+              <span className="sm:hidden truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                {eyebrow
+                  ? eyebrow.split("·")[0].trim()
+                  : safeCrumbs[safeCrumbs.length - 1]?.label}
+              </span>
+            )}
+          </div>
+
+          {(eyebrow || rightBadge) && (
+            <div className="flex items-center gap-2.5 shrink-0 min-w-0">
+              {eyebrow && (
+                <span className="hidden md:inline-flex items-center text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-400 truncate max-w-[280px]">
+                  {eyebrow}
+                </span>
+              )}
+              {eyebrow && rightBadge && (
+                <span className="hidden md:block h-3 w-px bg-white/15 shrink-0" aria-hidden="true" />
+              )}
+              {rightBadge && <div className="shrink-0">{rightBadge}</div>}
+            </div>
+          )}
         </div>
 
-        {/* Eyebrow, Headline & Subtitle */}
-        <div className="space-y-2">
-          {eyebrow && (
-            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-amber-300/95">
-              {eyebrow}
-            </p>
-          )}
-          <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-bold tracking-tight leading-[1.12] text-white">
+        {/* Display Headline & High-Contrast Subtitle */}
+        <div className="space-y-1.5 sm:space-y-2">
+          <h1 className="gtf-display text-[26px] sm:text-4xl lg:text-[40px] font-bold tracking-[-0.03em] leading-[1.09] text-white">
             {title}
           </h1>
           {subtitle && (
-            <p className="max-w-2xl text-xs sm:text-sm md:text-base font-normal text-slate-100/90 leading-relaxed">
+            <p className="max-w-2xl text-xs sm:text-sm md:text-[15px] font-normal text-slate-300 leading-relaxed line-clamp-2 sm:line-clamp-none">
               {subtitle}
             </p>
           )}

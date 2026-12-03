@@ -33,7 +33,19 @@ export interface StoredExamState {
   schreibenDrafts: Record<string, string>;
   schreibenEvaluations: Record<string, SchreibenEvaluation>;
   sprechenEvaluations: Record<string, SprechenEvaluation>;
+  /**
+   * Revision of the server-side deterministic MCQ option shuffler the stored objective
+   * answers (lesenAnswers / hoerenAnswers letter IDs) were recorded against.
+   */
+  shuffleRev?: number;
 }
+
+/**
+ * Bump whenever the server-side option order of exam MCQs changes. Stored A/B/C/D letter
+ * answers from an older revision would point at different option texts, so they are reset
+ * once (Schreiben drafts, AI evaluations, and play counts are always preserved).
+ */
+export const EXAM_SHUFFLE_REV = 5;
 
 function examKey(level: string, email?: string, testId?: string): string {
   const safeEmail = (email || getActiveUserEmail() || "anonymous").replace(/[^a-z0-9]/gi, "_");
@@ -126,6 +138,7 @@ export function loadExamState(level: Level, email?: string, testId?: string): St
     schreibenDrafts: {},
     schreibenEvaluations: {},
     sprechenEvaluations: {},
+    shuffleRev: EXAM_SHUFFLE_REV,
   };
   if (typeof window === "undefined") return fallback;
   const key = examKey(level, email, resolvedTestId);
@@ -136,7 +149,8 @@ export function loadExamState(level: Level, email?: string, testId?: string): St
       return fallback;
     }
     const parsed = JSON.parse(raw) as Partial<StoredExamState>;
-    return {
+    const staleShuffle = parsed.shuffleRev !== EXAM_SHUFFLE_REV;
+    const state: StoredExamState = {
       ...fallback,
       ...parsed,
       testId: resolvedTestId,
@@ -144,13 +158,22 @@ export function loadExamState(level: Level, email?: string, testId?: string): St
       sectionDeadlines: parsed.sectionDeadlines || {},
       sectionDeadlineTokens: parsed.sectionDeadlineTokens || {},
       expiredSections: Array.isArray(parsed.expiredSections) ? parsed.expiredSections : [],
-      lesenAnswers: parsed.lesenAnswers || {},
-      hoerenAnswers: parsed.hoerenAnswers || {},
+      lesenAnswers: staleShuffle ? {} : parsed.lesenAnswers || {},
+      hoerenAnswers: staleShuffle ? {} : parsed.hoerenAnswers || {},
       hoerenPlayCounts: parsed.hoerenPlayCounts || {},
       schreibenDrafts: parsed.schreibenDrafts || {},
       schreibenEvaluations: parsed.schreibenEvaluations || {},
       sprechenEvaluations: parsed.sprechenEvaluations || {},
+      shuffleRev: EXAM_SHUFFLE_REV,
     };
+    if (staleShuffle) {
+      try {
+        localStorage.setItem(key, JSON.stringify(state));
+      } catch {
+        // ignore quota errors
+      }
+    }
+    return state;
   } catch {
     return fallback;
   }
@@ -163,7 +186,7 @@ export function saveExamState(
   testId?: string,
 ): StoredExamState {
   const current = loadExamState(level, email, testId);
-  const next = updater(current);
+  const next = { ...updater(current), shuffleRev: EXAM_SHUFFLE_REV };
   if (typeof window !== "undefined") {
     localStorage.setItem(examKey(level, email, testId || next.testId), JSON.stringify(next));
   }

@@ -8,6 +8,7 @@ const ACADEMY_LEVELS = [
   "a2",
   "b1",
   "b2",
+  "c1",
   "t_kurs",
   "m_kurs",
   "w_kurs",
@@ -22,7 +23,7 @@ const CORE_MODULES = [
   "04-modelltests",
 ] as const;
 
-const CEFR_LEVELS = ["a1", "a2", "b1", "b2"] as const;
+const CEFR_LEVELS = ["a1", "a2", "b1", "b2", "c1"] as const;
 const EXAM_SECTIONS = ["lesen", "hoeren", "schreiben", "sprechen"] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {

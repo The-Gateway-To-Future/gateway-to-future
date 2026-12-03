@@ -26,17 +26,21 @@ import {
   STUDENT_MILESTONES,
   SUBDIVISION_DISPLAY_META,
   evaluateAllMilestones,
+  evaluateCefrTierStatuses,
   evaluateDailyQuests,
   getDailyQuestsForDate,
   getLevelInfoForXp,
   getMasteryRank,
   getWeeklyTierInfo,
   type DailyQuestMetricKey,
+  type EvaluatedCefrTierStatus,
   type EvaluatedDailyQuest,
   type EvaluatedMilestone,
+  type FitnessRingsSnapshot,
   type GamificationMetricsSnapshot,
   type LevelProgressInfo,
   type MasteryRank,
+  type MilestoneCefrLevel,
   type SubdivisionMasteryKey,
   type SubdivisionMasteryStatus,
   type WeeklyTierInfo,
@@ -88,6 +92,8 @@ export interface GamificationViewModel {
   subdivisionMastery: Record<SubdivisionMasteryKey, number>;
   subdivisionRanks: Record<SubdivisionMasteryKey, MasteryRank>;
   subdivisionStatuses: SubdivisionMasteryStatus[];
+  cefrTierStatuses: EvaluatedCefrTierStatus[];
+  fitnessRings: FitnessRingsSnapshot;
   metrics: GamificationMetricsSnapshot;
 }
 
@@ -586,7 +592,7 @@ function mergeSummaries(
 export function computeSubdivisionMasteryMap(params: {
   summary: GamificationSummaryDoc;
   progress: UserProgress | null;
-  examStates: Partial<Record<"a1" | "a2" | "b1" | "b2", StoredExamState | null>>;
+  examStates: Partial<Record<"a1" | "a2" | "b1" | "b2" | "c1", StoredExamState | null>>;
   stkExamStates: Partial<Record<"m_kurs" | "t_kurs" | "w_kurs" | "g_kurs", StoredExamState | null>>;
   mistakeTrackedCount: number;
   mistakeMasteredCount: number;
@@ -602,7 +608,7 @@ export function computeSubdivisionMasteryMap(params: {
 
   const clampPct = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
 
-  const computeAcademyLevel = (lvl: "a1" | "a2" | "b1" | "b2") => {
+  const computeAcademyLevel = (lvl: "a1" | "a2" | "b1" | "b2" | "c1") => {
     const upper = lvl.toUpperCase();
     const step1Bonus = completedSteps.has(`${upper}-Step1`) ? 45 : 0;
     const step2Bonus = completedSteps.has(`${upper}-Step2`) ? 35 : 0;
@@ -647,6 +653,7 @@ export function computeSubdivisionMasteryMap(params: {
   const a2 = computeAcademyLevel("a2");
   const b1 = computeAcademyLevel("b1");
   const b2 = computeAcademyLevel("b2");
+  const c1 = computeAcademyLevel("c1");
 
   const ctestsDone = summary.completedIds.filter((id) => id.startsWith("ctest:")).length;
   const mathDone = summary.completedIds.filter((id) => id.startsWith("math:")).length;
@@ -693,8 +700,8 @@ export function computeSubdivisionMasteryMap(params: {
 
   const divisionAcademy = clampPct(
     Math.max(
-      (a1.rollup + a2.rollup + b1.rollup + b2.rollup) / 4,
-      Math.max(a1.rollup, a2.rollup, b1.rollup, b2.rollup) * 0.75,
+      (a1.rollup + a2.rollup + b1.rollup + b2.rollup + c1.rollup) / 5,
+      Math.max(a1.rollup, a2.rollup, b1.rollup, b2.rollup, c1.rollup) * 0.75,
     ),
   );
   const divisionStk = clampPct(
@@ -726,6 +733,11 @@ export function computeSubdivisionMasteryMap(params: {
     "academy:b2:02-grammar": b2.m02,
     "academy:b2:03-hoeren-lesen": b2.m03,
     "academy:b2:04-modelltests": b2.m04,
+    "academy:c1": c1.rollup,
+    "academy:c1:01-vocabulary": c1.m01,
+    "academy:c1:02-grammar": c1.m02,
+    "academy:c1:03-hoeren-lesen": c1.m03,
+    "academy:c1:04-modelltests": c1.m04,
     "stk:m_kurs": stkM,
     "stk:t_kurs": stkT,
     "stk:w_kurs": stkW,
@@ -753,13 +765,14 @@ export function buildGamificationViewModel(
   const mistakeAvgHealth =
     radar.axes.reduce((s, a) => s + a.healthScore, 0) / Math.max(1, radar.axes.length);
 
-  const examStates: Partial<Record<"a1" | "a2" | "b1" | "b2", StoredExamState | null>> =
+  const examStates: Partial<Record<"a1" | "a2" | "b1" | "b2" | "c1", StoredExamState | null>> =
     typeof window !== "undefined"
       ? {
           a1: loadExamState("a1"),
           a2: loadExamState("a2"),
           b1: loadExamState("b1"),
           b2: loadExamState("b2"),
+          c1: loadExamState("c1"),
         }
       : {};
 
@@ -786,7 +799,7 @@ export function buildGamificationViewModel(
   });
 
   let examLevelsAttemptedCount = 0;
-  for (const lvl of ["a1", "a2", "b1", "b2"] as const) {
+  for (const lvl of ["a1", "a2", "b1", "b2", "c1"] as const) {
     const st = examStates[lvl];
     if (!st) continue;
     if (
@@ -862,6 +875,55 @@ export function buildGamificationViewModel(
     },
   );
 
+  const cefrTierStatuses = evaluateCefrTierStatuses(
+    subdivisionMastery,
+    summaryInput.unlockedMilestones,
+  );
+
+  const normCourse = (userCourse || "").toLowerCase().trim();
+  const explicitCefr: MilestoneCefrLevel | null =
+    normCourse === "a1" ||
+    normCourse === "a2" ||
+    normCourse === "b1" ||
+    normCourse === "b2" ||
+    normCourse === "c1"
+      ? normCourse
+      : null;
+
+  const activeTierStatus =
+    (explicitCefr && cefrTierStatuses.find((c) => c.level === explicitCefr)) ||
+    [...cefrTierStatuses]
+      .reverse()
+      .find((c) => c.masteryPct >= 10 && c.masteryPct < 95) ||
+    [...cefrTierStatuses].sort((a, b) => b.masteryPct - a.masteryPct)[0] ||
+    cefrTierStatuses[2];
+
+  const streakPulse = Math.min(25, Math.max(5, summaryInput.currentStreak * 6));
+  const dailyHabitPct =
+    completedQuestsCount >= dailyQuests.length
+      ? 100
+      : Math.min(
+          98,
+          Math.round((completedQuestsCount / Math.max(1, dailyQuests.length)) * 75 + streakPulse),
+        );
+
+  const examPassBoost = Math.min(12, (summaryInput.counters.examsPassed || 0) * 8);
+  const examCareerReadinessPct = Math.max(
+    0,
+    Math.min(100, Math.round(pathway.totalScore + examPassBoost)),
+  );
+
+  const fitnessRings: FitnessRingsSnapshot = {
+    dailyHabitPct,
+    dailyHabitDetail: `${completedQuestsCount}/${dailyQuests.length} Quests · ${summaryInput.currentStreak}d Streak`,
+    levelMasteryPct: activeTierStatus.masteryPct,
+    levelMasteryLabel: activeTierStatus.currentTierTitle,
+    levelMasteryDetail: `${activeTierStatus.upperLabel} ${activeTierStatus.themeDe} · ${activeTierStatus.unlockedStepsCount}/4 Tiers`,
+    activeCefrLevel: activeTierStatus.level,
+    examCareerReadinessPct,
+    examCareerDetail: `${pathway.totalScore}/100 Pathway · ${pathway.pillars.regulatoryDossier.completed}/8 Docs`,
+  };
+
   return {
     summary: summaryInput,
     levelInfo: getLevelInfoForXp(summaryInput.xp),
@@ -875,6 +937,8 @@ export function buildGamificationViewModel(
     subdivisionMastery,
     subdivisionRanks,
     subdivisionStatuses,
+    cefrTierStatuses,
+    fitnessRings,
     metrics,
   };
 }
@@ -934,7 +998,14 @@ export async function loadGamificationView(
   );
 
   if (newlyAutoUnlocked.length > 0 || usedStreakFreeze) {
-    const bonusXp = newlyAutoUnlocked.reduce((acc, m) => acc + m.xpReward, 0);
+    // Milestones that were already earned under a legacy Phase-4 ID are recorded WITHOUT re-awarding XP.
+    const bonusXp = newlyAutoUnlocked.reduce(
+      (acc, m) =>
+        m.legacyAliasId && merged.unlockedMilestones.includes(m.legacyAliasId)
+          ? acc
+          : acc + m.xpReward,
+      0,
+    );
     const nextXp = clampInt(merged.xp + bonusXp, 0, 1_000_000, merged.xp);
     merged = {
       ...merged,
@@ -970,11 +1041,14 @@ export async function loadGamificationView(
   return { view: initialView, syncedFromCloud };
 }
 
-function normalizeCefrBucket(raw?: string | null): "a1" | "a2" | "b1" | "b2" | null {
+function normalizeCefrBucket(raw?: string | null): "a1" | "a2" | "b1" | "b2" | "c1" | null {
   const clean = (raw || "").toLowerCase().trim();
   if (clean.startsWith("a1")) return "a1";
   if (clean.startsWith("a2")) return "a2";
   if (clean.startsWith("b1")) return "b1";
+  if (clean.startsWith("c1") || clean.includes("oberstufe") || clean.includes("hochschule")) {
+    return "c1";
+  }
   if (clean.startsWith("b2") || clean.includes("pflege") || clean.includes("medizin")) {
     return "b2";
   }
@@ -1321,8 +1395,20 @@ export async function recordGamificationEvent(
   const interimView = buildGamificationViewModel(interimDoc);
   const prevUnlockedSet = new Set(prev.unlockedMilestones);
   const newlyUnlockedMilestones = interimView.milestones.filter(
-    (m) => m.unlocked && !prevUnlockedSet.has(m.id),
+    (m) =>
+      m.unlocked &&
+      !prevUnlockedSet.has(m.id) &&
+      !(m.legacyAliasId && prevUnlockedSet.has(m.legacyAliasId)),
   );
+  // Legacy-aliased milestones get their new ID recorded silently (no duplicate XP or toast).
+  const silentlyMigratedIds = interimView.milestones
+    .filter(
+      (m) =>
+        m.unlocked &&
+        !prevUnlockedSet.has(m.id) &&
+        Boolean(m.legacyAliasId && prevUnlockedSet.has(m.legacyAliasId)),
+    )
+    .map((m) => m.id);
 
   const milestoneXp = newlyUnlockedMilestones.reduce((acc, m) => acc + m.xpReward, 0);
   const totalXpEarned = baseXpGain + questRewardXp + sweepBonusXp + milestoneXp;
@@ -1335,7 +1421,11 @@ export async function recordGamificationEvent(
     level: finalLevel,
     weeklyXp: clampInt(prev.weeklyXp + totalXpEarned, 0, 100_000, interimDoc.weeklyXp),
     unlockedMilestones: sanitizeStringList(
-      [...prev.unlockedMilestones, ...newlyUnlockedMilestones.map((m) => m.id)],
+      [
+        ...prev.unlockedMilestones,
+        ...newlyUnlockedMilestones.map((m) => m.id),
+        ...silentlyMigratedIds,
+      ],
       100,
     ),
     updatedAt: new Date().toISOString(),

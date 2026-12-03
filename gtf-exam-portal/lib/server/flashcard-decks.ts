@@ -14,6 +14,7 @@ import {
   PFLEGE_STATION_HANDOVER_DECK,
   STUDIENKOLLEG_SCIENTIFIC_DECK,
 } from "@/lib/flashcard-decks-data";
+import { C1_HOCHSCHULE_EXECUTIVE_DECK } from "@/lib/content-expansion/c1-curriculum";
 import { getCoreLabById } from "@/lib/curriculum-labs";
 import type { FlashcardDeckItem } from "@/lib/types";
 
@@ -36,6 +37,10 @@ export const SERVER_TRACK_FLASHCARD_DECKS: Record<
   b2: {
     title: "B2 Academic Connectors, Nominal Style & § 81a",
     deck: B2_ACADEMIC_CONNECTORS_DECK,
+  },
+  c1: {
+    title: "C1 Hochschule, Nominalisierung & Wissenschaftssprache",
+    deck: C1_HOCHSCHULE_EXECUTIVE_DECK,
   },
   pflege: {
     title: "Pflege Station Handover (ISBAR) & Clinical Terms",
@@ -63,6 +68,9 @@ function detectTrackPoolKey(title: string, trackHint?: string): string {
   }
   if (hint.includes("studienkolleg") || hint.includes("stk") || hint.includes("aufnahme")) {
     return "studienkolleg";
+  }
+  if (hint.includes("c1") || hint.includes("oberstufe") || hint.includes("hochschule")) {
+    return "c1";
   }
   if (hint.includes("b2") || hint.includes("nominal") || hint.includes("passiversatz")) {
     return "b2";
@@ -127,7 +135,10 @@ export function buildServerTrilingualDeck(
 
   if (result.length < 25) {
     const poolKey = detectTrackPoolKey(titleHint || "", trackHint);
-    const pool = CEFR_LEVEL_FLASHCARD_POOLS[poolKey] || A1_GREETINGS_BASICS_DECK;
+    const pool =
+      poolKey === "c1"
+        ? C1_HOCHSCHULE_EXECUTIVE_DECK
+        : CEFR_LEVEL_FLASHCARD_POOLS[poolKey] || A1_GREETINGS_BASICS_DECK;
     for (const c of pool) {
       pushCard(c);
       if (result.length >= 30) break;

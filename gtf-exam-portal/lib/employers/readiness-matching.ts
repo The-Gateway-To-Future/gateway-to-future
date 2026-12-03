@@ -20,7 +20,7 @@ export type EmployerRelationshipStage =
   | "Target Employer Outreach"
   | "Legacy Clinical Connection";
 
-export type CandidateCefrLevel = "A0" | "A1" | "A2" | "B1" | "B2";
+export type CandidateCefrLevel = "A0" | "A1" | "A2" | "B1" | "B2" | "C1";
 
 export interface VerifiedEmployerProfile {
   id: string;
@@ -346,6 +346,7 @@ const CEFR_NUM: Record<CandidateCefrLevel, number> = {
   A2: 2,
   B1: 3,
   B2: 4,
+  C1: 5,
 };
 
 export function inferCefrFromCompletedSteps(
@@ -356,6 +357,7 @@ export function inferCefrFromCompletedSteps(
   const countPrefix = (pref: string) =>
     (completedSteps || []).filter((s) => s.startsWith(pref)).length;
 
+  if (countPrefix("C1-Step") >= 2) return "C1";
   if (countPrefix("B2-Step") >= 2 || set.has("PATHWAY_DOC_FASTTRACK_81A")) return "B2";
   if (countPrefix("B1-Step") >= 2 || set.has("AUSBILDUNG_OS_DOC_LANGUAGE_B1_B2")) return "B1";
   if (countPrefix("A2-Step") >= 2) return "A2";

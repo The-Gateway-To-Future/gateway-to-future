@@ -18,6 +18,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import {
+  getNaturalProsodyProfile,
+  getNaturalSpeakingRateForLevel,
+} from "@/lib/audio/german-prosody";
 import { getHoerenComprehensionGuide } from "@/lib/content-expansion/hoeren-comprehension";
 import { resolveProgressUid } from "@/lib/firebase/progress";
 import { recordGamificationEvent } from "@/lib/gamification/store";
@@ -78,7 +82,13 @@ export function HoerenShadowingStudio({
   const [isOffline, setIsOffline] = useState(false);
   const [studioTab, setStudioTab] = useState<"shadow" | "dictation">("shadow");
   const comprehensionGuide = useMemo(() => getHoerenComprehensionGuide(levelHint), [levelHint]);
-  const [playbackRate, setPlaybackRate] = useState<number>(1.0);
+  const naturalProsody = useMemo(() => getNaturalProsodyProfile(levelHint), [levelHint]);
+  const [playbackRate, setPlaybackRate] = useState<number>(() =>
+    getNaturalSpeakingRateForLevel(levelHint),
+  );
+  useEffect(() => {
+    setPlaybackRate(getNaturalSpeakingRateForLevel(levelHint));
+  }, [levelHint]);
   const [durationSec, setDurationSec] = useState<number>(0);
   const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -624,13 +634,26 @@ export function HoerenShadowingStudio({
 
               <div className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
                 <Gauge className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => setPlaybackRate(naturalProsody.speakingRate)}
+                  title={naturalProsody.paceLabel}
+                  className={`min-h-[36px] rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
+                    Math.abs(playbackRate - naturalProsody.speakingRate) < 0.01
+                      ? "bg-[#0F4C81] text-white"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Natürlich
+                </button>
                 {SPEEDS.map((spd) => (
                   <button
                     key={spd}
                     type="button"
                     onClick={() => setPlaybackRate(spd)}
                     className={`min-h-[36px] min-w-[38px] rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
-                      playbackRate === spd
+                      playbackRate === spd &&
+                      Math.abs(spd - naturalProsody.speakingRate) >= 0.01
                         ? "bg-slate-900 text-white"
                         : "text-slate-600 hover:text-slate-900"
                     }`}

@@ -25,6 +25,10 @@ import {
 } from "@/components/WorkspaceStateCard";
 import { getHoerenComprehensionGuide } from "@/lib/content-expansion/hoeren-comprehension";
 import {
+  getNaturalProsodyProfile,
+  getNaturalSpeakingRateForLevel,
+} from "@/lib/audio/german-prosody";
+import {
   loadExamState,
   resetExamSection,
   saveExamState,
@@ -73,6 +77,14 @@ function HoerenExamPageInner() {
 
   const isExamMode = examMode === "exam";
   const comprehensionGuide = getHoerenComprehensionGuide(level);
+  const naturalProsody = getNaturalProsodyProfile(level);
+  const [practiceRate, setPracticeRate] = useState<number>(() =>
+    getNaturalSpeakingRateForLevel(level),
+  );
+
+  useEffect(() => {
+    setPracticeRate(getNaturalSpeakingRateForLevel(level));
+  }, [level]);
 
   useEffect(() => {
     setActiveTeilIdx(0);
@@ -87,7 +99,7 @@ function HoerenExamPageInner() {
       state.examMode === "exam" && (state.expiredSections || []).includes("hoeren"),
     );
 
-    const cacheKey = `gtf_exam_test_${level}_${testId}`;
+    const cacheKey = `gtf_exam_test_v5_${level}_${testId}`;
     let hadCache = false;
     // 1. Instant cache load for <100ms tab switching
     try {
@@ -172,6 +184,12 @@ function HoerenExamPageInner() {
   const [activeAudioSrc, setActiveAudioSrc] = useState(resolvedAudioSrc);
   const [audioError, setAudioError] = useState(false);
   const [triedFallback, setTriedFallback] = useState(false);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = isExamMode ? 1.0 : practiceRate;
+    }
+  }, [isExamMode, practiceRate, activeAudioSrc]);
 
   // Stop playback and reset pass counter when switching Teil
   useEffect(() => {
@@ -775,13 +793,43 @@ function HoerenExamPageInner() {
             </div>
 
             {/* Subtle Track Subtitle Row */}
-            <div className="hidden sm:flex items-center justify-between text-[11px] text-slate-500">
+            <div className="hidden sm:flex items-center justify-between gap-3 text-[11px] text-slate-500">
               <span className="font-semibold truncate">
                 {isExamMode
-                  ? `${currentTeil.title} · Prüfungsmodus (Strikte ${currentMaxPlays}× Wiedergabe · Kein Zeitsprung · Kein Transkript)`
-                  : `${currentTeil.title} · Übungsmodus (Unbegrenzte Wiedergabe & Zeitsprung aktiv)`}
+                  ? `${currentTeil.title} · Prüfungsmodus (Strikte ${currentMaxPlays}× Wiedergabe · 1.0× Originaltempo)`
+                  : `${currentTeil.title} · Übungsmodus · ${naturalProsody.paceLabel}`}
               </span>
-              <span className="font-mono font-bold text-slate-700">{progressPct}%</span>
+              <div className="flex items-center gap-2 shrink-0">
+                {!isExamMode && (
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-0.5">
+                    {(
+                      [
+                        { label: "Natürlich", rate: naturalProsody.speakingRate },
+                        { label: "0.85×", rate: 0.85 },
+                        { label: "1.0×", rate: 1.0 },
+                        { label: "1.1×", rate: 1.1 },
+                      ] as const
+                    ).map((opt) => {
+                      const active = Math.abs(practiceRate - opt.rate) < 0.01;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => setPracticeRate(opt.rate)}
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+                            active
+                              ? "bg-slate-900 text-white"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <span className="font-mono font-bold text-slate-700">{progressPct}%</span>
+              </div>
             </div>
           </div>
 

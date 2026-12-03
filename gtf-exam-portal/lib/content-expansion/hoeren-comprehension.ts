@@ -9,7 +9,7 @@
 import type { ContentPackMeta, HoerenComprehensionGuide } from "./types";
 
 export const HOEREN_COMPREHENSION_GUIDES: Record<
-  "a1" | "a2" | "b1" | "b2",
+  "a1" | "a2" | "b1" | "b2" | "c1",
   HoerenComprehensionGuide
 > = {
   a1: {
@@ -164,12 +164,52 @@ export const HOEREN_COMPREHENSION_GUIDES: Record<
       "In B2 Pflege/Beruf dialogues, double-check handover times, dosages, and responsibility.",
     ],
   },
+  c1: {
+    level: "c1",
+    examFormat: "Goethe-Zertifikat C1 & telc C1 Hochschule · Wissenschaftspodcast, Vorlesung & Podiumsdiskussion",
+    playbackRule:
+      "Vorlesungsauszüge laufen im Prüfungsmodus oft nur 1× in natürlichem akademischem Sprechtempo — achten Sie auf Konjunktiv-I-Distanzierung und Nominalphrasen.",
+    highFrequencySignals: [
+      "Distanzierung im Konjunktiv I (es heißt, dem Vernehmen nach, die Studie lege nahe)",
+      "Konzessive Wendungen (ungeachtet dessen, gleichwohl, nichtsdestotrotz)",
+      "Bedingungs- & Einschränkungsmarker (vorausgesetzt, insofern als, mit der Einschränkung)",
+      "Implizite Bewertung (zu kurz greifen, fragwürdig erscheinen, außer Acht lassen)",
+    ],
+    distractorRules: [
+      {
+        id: "c1-konjunktiv-distance",
+        labelDe: "Konjunktiv-I-Distanz vs. Eigenmeinung",
+        patternTitle: "Reported third-party thesis vs. speaker's synthesis",
+        exampleTrapDe:
+          "„In älteren Studien hieß es, Mehrsprachigkeit überfordere Kinder — neuere Daten widerlegen dies klar.“",
+        hinglishDecode:
+          "C1 Vorlesung mein speaker pehle purana/rival thesis Konjunktiv I mein quote karta hai aur phir 'gleichwohl / indes / neuere Befunde zeigen' se apna real conclusion deta hai!",
+        linkedMistakeCode: "C1_KONJUNKTIV_I_INDIRECT",
+      },
+      {
+        id: "c1-nominal-compression",
+        labelDe: "Nominalverdichtung in den Optionen",
+        patternTitle: "Spoken clause compressed into C1 nominal option",
+        exampleTrapDe:
+          "Audio: „Weil geeignete Vergleichsdaten fehlten…“ → Option: „Mangels geeigneter Vergleichsdaten…“",
+        hinglishDecode:
+          "Audio mein verbal clause bola jaata hai aur C1 option usse Nominalstil ('mangels / infolge / angesichts') mein likhta hai!",
+        linkedMistakeCode: "C1_NOMINAL_VERBAL_STYLE",
+      },
+    ],
+    preListenChecklist: [
+      "Markieren Sie vorab Schlüsselbegriffe (Ursache, Bedingung, Kritik, Fazit) in den vier Optionen.",
+      "Trennen Sie beim Mitschreiben klar zwischen referierter Fremdmeinung und Position der Vortragenden.",
+      "Achten Sie auf einschränkende Partikeln ('lediglich', 'allenfalls', 'mitunter', 'keineswegs').",
+    ],
+  },
 };
 
 export function getHoerenComprehensionGuide(levelRaw?: string): HoerenComprehensionGuide {
   const norm = (levelRaw || "b1").toLowerCase();
   if (norm.startsWith("a1")) return HOEREN_COMPREHENSION_GUIDES.a1;
   if (norm.startsWith("a2")) return HOEREN_COMPREHENSION_GUIDES.a2;
+  if (norm.startsWith("c1")) return HOEREN_COMPREHENSION_GUIDES.c1;
   if (norm.startsWith("b2") || norm.includes("pflege") || norm.includes("medizin")) {
     return HOEREN_COMPREHENSION_GUIDES.b2;
   }

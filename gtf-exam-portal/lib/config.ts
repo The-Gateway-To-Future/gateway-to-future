@@ -45,11 +45,11 @@ export const DIVISION_META: Record<
 > = {
   sprachakademie: {
     id: "sprachakademie",
-    name: "Division 1: German Language Academy (A1.1 – B2.2 + Musterlösungen)",
+    name: "Division 1: German Language Academy (A1.1 – C1 + Musterlösungen)",
     shortTitle: "German Language Academy",
-    tagline: "A1.1 – B2.2 Master-Curriculum, Timed Goethe/telc Exams & Musterlösungen",
+    tagline: "A1.1 – C1 Master-Curriculum, Timed Goethe/telc Exams & Musterlösungen",
     description:
-      "Comprehensive German language education from A1.1 to B2.2 with official timed Goethe/telc exam simulations, listening audio, and structured digital workbooks.",
+      "Comprehensive German language education from A1.1 to C1 with official timed Goethe/telc exam simulations, listening audio, and structured digital workbooks.",
     badge: "Division 1: Language Academy",
     accentColor: "#0F4C81",
     pricingNote: "Jobcenter-Safe Enquiry Mode",
@@ -82,7 +82,7 @@ export function isDivision(value: string): value is DivisionKey {
   return (DIVISIONS as readonly string[]).includes(value.toLowerCase());
 }
 
-export const CEFR_LEVELS = ["a1", "a2", "b1", "b2"] as const;
+export const CEFR_LEVELS = ["a1", "a2", "b1", "b2", "c1"] as const;
 export type CefrLevel = (typeof CEFR_LEVELS)[number];
 
 export const LEVELS = [
@@ -90,6 +90,7 @@ export const LEVELS = [
   "a2",
   "b1",
   "b2",
+  "c1",
   "m_kurs",
   "t_kurs",
   "w_kurs",
@@ -106,6 +107,7 @@ export const LEVEL_META: Record<Level, { label: string; cefr: string; descriptio
   a2: { label: "A2", cefr: "Grundlagen", description: "Simple routine communication", exams: "Goethe A2 · telc A2" },
   b1: { label: "B1", cefr: "Mittelstufe", description: "Independent use — Ausbildung & visa level", exams: "Goethe B1 · telc B1 · DTZ" },
   b2: { label: "B2", cefr: "Gute Mittelstufe", description: "Professional & nursing recognition level", exams: "Goethe B2 · telc B2 Pflege/Beruf" },
+  c1: { label: "C1", cefr: "Oberstufe & Hochschule", description: "Academic, university & executive fluency", exams: "Goethe C1 · telc C1 Hochschule · TestDaF" },
   m_kurs: { label: "M-Kurs", cefr: "Studienkolleg", description: "Medical Track — Biologie, Chemie, Physik & C-Test", exams: "TU Berlin · LMU · Leipzig" },
   t_kurs: { label: "T-Kurs", cefr: "Studienkolleg", description: "Technical Track — Mathematik, Physik & Mechanik", exams: "KIT · RWTH Aachen · TUM" },
   w_kurs: { label: "W-Kurs", cefr: "Studienkolleg", description: "Economics Track — VWL, BWL & Wirtschaftsmathe", exams: "Uni Mannheim · Frankfurt · Köln" },

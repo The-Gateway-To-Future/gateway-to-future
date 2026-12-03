@@ -19,7 +19,7 @@ export type DiagnosticGoal =
   | "pflege_medizin"
   | "german_only";
 
-export type SelfReportedCefr = "A0" | "A1" | "A2" | "B1" | "B2";
+export type SelfReportedCefr = "A0" | "A1" | "A2" | "B1" | "B2" | "C1";
 
 export interface StudentTriageInput {
   goal: DiagnosticGoal;
@@ -73,13 +73,15 @@ const CEFR_ORDER: Record<SelfReportedCefr, number> = {
   A2: 2,
   B1: 3,
   B2: 4,
+  C1: 5,
 };
 
-function nextCefrLevelSlug(current: SelfReportedCefr): "a1" | "a2" | "b1" | "b2" {
+function nextCefrLevelSlug(current: SelfReportedCefr): "a1" | "a2" | "b1" | "b2" | "c1" {
   if (current === "A0") return "a1";
   if (current === "A1") return "a2";
   if (current === "A2") return "b1";
-  return "b2";
+  if (current === "B1") return "b2";
+  return "c1";
 }
 
 function goalToPathwayTrack(goal: DiagnosticGoal): PathwayTrackId {

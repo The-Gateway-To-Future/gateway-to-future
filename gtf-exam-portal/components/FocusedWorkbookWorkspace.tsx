@@ -191,7 +191,7 @@ function FocusedWorkbookWorkspaceInner({
     };
   }, []);
 
-  const storageKey = `gtf_wb_answers_${workbookId}`;
+  const storageKey = `gtf_wb_answers_v5_${workbookId}`;
 
   // Reset all state when workbookId, levelHint, or moduleHint changes
   useEffect(() => {
@@ -210,7 +210,7 @@ function FocusedWorkbookWorkspaceInner({
     if (typeof window === "undefined") return null;
     try {
       const cleanId = decodeURIComponent(workbookId || "").trim().toLowerCase();
-      const raw = sessionStorage.getItem(`gtf_wb_view_v3_${cleanId}`);
+      const raw = sessionStorage.getItem(`gtf_wb_view_v5_${cleanId}`);
       if (!raw) return null;
       return JSON.parse(raw) as WorkbookClientView;
     } catch {
@@ -226,7 +226,7 @@ function FocusedWorkbookWorkspaceInner({
       const cleanId = decodeURIComponent(workbookId || "").trim();
       const cleanLevel = (levelHint || "").toLowerCase().trim();
       const cleanModule = (moduleHint || "").toLowerCase().trim().replace(/^\d+-/, "");
-      const cacheKey = `gtf_wb_view_v3_${cleanId.toLowerCase()}`;
+      const cacheKey = `gtf_wb_view_v5_${cleanId.toLowerCase()}`;
 
       // 1. Instant session cache hit (<5ms on back/forward or offline revisit)
       const cachedWb = readCachedWorkbook();

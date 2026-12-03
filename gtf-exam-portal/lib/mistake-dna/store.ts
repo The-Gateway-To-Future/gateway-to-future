@@ -4,6 +4,7 @@ import {
   getDocs,
   setDoc,
 } from "firebase/firestore";
+import { shuffleCorrectIdSequence } from "@/lib/exam/shuffle-options";
 import { getFirebaseAuth, getFirebaseFirestore } from "@/lib/firebase";
 import {
   MISTAKE_AXES,
@@ -649,5 +650,14 @@ export function buildDailyWeaknessDeck(
     }
   }
 
-  return deck;
+  const dayKey = new Date(nowMs).toISOString().slice(0, 10);
+  const shuffledDrills = shuffleCorrectIdSequence(
+    deck.map((card) => card.drill),
+    `dna-deck::${dayKey}::${focusCode || "daily"}`,
+  );
+
+  return deck.map((card, idx) => ({
+    ...card,
+    drill: shuffledDrills[idx] || card.drill,
+  }));
 }

@@ -11,7 +11,12 @@ import {
   Trophy,
   Zap,
 } from "lucide-react";
-import { DAILY_QUEST_SWEEP_BONUS_XP, type WeeklyTier } from "@/lib/gamification/milestones";
+import { AppleFitnessRingsWidget } from "@/components/AppleFitnessRingsWidget";
+import {
+  DAILY_QUEST_SWEEP_BONUS_XP,
+  type FitnessRingsSnapshot,
+  type WeeklyTier,
+} from "@/lib/gamification/milestones";
 import { useGamification } from "@/lib/gamification/use-gamification";
 
 const TIER_PILL_STYLE: Record<WeeklyTier, string> = {
@@ -22,61 +27,16 @@ const TIER_PILL_STYLE: Record<WeeklyTier, string> = {
   "Berlin-Ready": "border-emerald-300/45 bg-emerald-400/15 text-emerald-200",
 };
 
-function DailyGoalRing({
-  completed,
-  total,
-}: {
-  completed: number;
-  total: number;
-}) {
-  const size = 56;
-  const stroke = 5;
-  const r = (size - stroke) / 2;
-  const circ = 2 * Math.PI * r;
-  const frac = Math.max(0, Math.min(1, completed / Math.max(1, total)));
-  const offset = circ * (1 - frac);
-
-  return (
-    <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        className="-rotate-90"
-        aria-hidden="true"
-      >
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="rgba(255,255,255,0.12)"
-          strokeWidth={stroke}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={completed >= total ? "#34d399" : "#FFD166"}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={circ}
-          strokeDashoffset={offset}
-          className="transition-all duration-500 motion-reduce:transition-none"
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-xs font-extrabold text-white tabular-nums leading-none">
-          {completed}/{total}
-        </span>
-        <span className="text-[8px] font-semibold uppercase tracking-[0.1em] text-slate-400 mt-0.5">
-          Daily
-        </span>
-      </div>
-    </div>
-  );
-}
+const FALLBACK_RINGS: FitnessRingsSnapshot = {
+  dailyHabitPct: 20,
+  dailyHabitDetail: "0/3 Quests · 1d Streak",
+  levelMasteryPct: 0,
+  levelMasteryLabel: "B1 · Durchbruch",
+  levelMasteryDetail: "B1 Durchbruch · 0/4 Tiers",
+  activeCefrLevel: "b1",
+  examCareerReadinessPct: 12,
+  examCareerDetail: "12/100 Pathway · 0/8 Docs",
+};
 
 export function GamificationHubCard({ uid }: { uid?: string }) {
   const { view } = useGamification({ uidOverride: uid, syncCloud: true });
@@ -92,10 +52,10 @@ export function GamificationHubCard({ uid }: { uid?: string }) {
   const tier = view?.weeklyTier.tier ?? "Bronze";
   const weeklyXp = view?.weeklyTier.weeklyXp ?? 0;
   const quests = view?.dailyQuests ?? [];
-  const completedQuests = view?.completedQuestsCount ?? 0;
   const unlockedCount = view?.unlockedMilestonesCount ?? 0;
-  const totalMilestones = view?.totalMilestonesCount ?? 32;
+  const totalMilestones = view?.totalMilestonesCount ?? 48;
   const bonusClaimed = view?.summary.dailyBonusClaimed ?? false;
+  const fitnessRings = view?.fitnessRings ?? FALLBACK_RINGS;
 
   return (
     <section
@@ -117,50 +77,52 @@ export function GamificationHubCard({ uid }: { uid?: string }) {
           aria-hidden="true"
         />
 
-        {/* Row 1: Daily Ring + Level XP Bar + Tier/Streak + Milestones Trigger */}
+        {/* Row 1: Level/League/Streak Header + Trophy Cabinet Trigger */}
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
-          <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
-            <DailyGoalRing completed={completedQuests} total={3} />
-
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#FFD166]/35 bg-[#FFD166]/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#FFD166] tabular-nums">
-                  <Zap className="h-3 w-3" aria-hidden="true" />
-                  <span>Level {level} · {rankDe}</span>
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#FFD166]/35 bg-[#FFD166]/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#FFD166] tabular-nums">
+                <Zap className="h-3 w-3" aria-hidden="true" />
+                <span>
+                  Level {level} · {rankDe}
                 </span>
+              </span>
 
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] ${TIER_PILL_STYLE[tier]}`}
-                >
-                  <span>{tier} League</span>
-                  <span className="opacity-75 tabular-nums">· {weeklyXp} XP/wk</span>
-                </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] ${TIER_PILL_STYLE[tier]}`}
+              >
+                <span>{tier} League</span>
+                <span className="opacity-75 tabular-nums">· {weeklyXp} XP/wk</span>
+              </span>
 
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.14] bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-slate-200 tabular-nums">
-                  <Flame className="h-3 w-3 text-amber-400" aria-hidden="true" />
-                  <span>{streak}d Streak</span>
-                  {freezeReady && (
-                    <span className="ml-1 inline-flex items-center gap-0.5 text-sky-300" title="1 Earned Streak Freeze Armed">
-                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                      <span className="hidden sm:inline">Freeze Ready</span>
-                    </span>
-                  )}
-                </span>
-              </div>
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.14] bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-slate-200 tabular-nums">
+                <Flame className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                <span>{streak}d Streak</span>
+                {freezeReady && (
+                  <span
+                    className="ml-1 inline-flex items-center gap-0.5 text-sky-300"
+                    title="1 Earned Streak Freeze Armed"
+                  >
+                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                    <span className="hidden sm:inline">Freeze Ready</span>
+                  </span>
+                )}
+              </span>
+            </div>
 
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h2
                 id="gtf-gamification-hub-heading"
                 className="gtf-display text-base sm:text-xl font-bold tracking-[-0.025em] text-white"
               >
-                Daily Momentum &amp; Milestone Progression
+                3-Ring Mastery &amp; A1–C1 Milestone Engine
               </h2>
 
-              {/* Level XP Progress Bar */}
-              <div className="max-w-md space-y-1">
+              <div className="w-full sm:max-w-xs space-y-1">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 tabular-nums">
                   <span>{xp.toLocaleString("en-US")} Total XP</span>
                   <span>
-                    {xpInto} / {xpSpan} XP to Lvl {Math.min(50, level + 1)}
+                    {xpInto} / {xpSpan} XP → Lvl {Math.min(50, level + 1)}
                   </span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.10]">
@@ -173,7 +135,6 @@ export function GamificationHubCard({ uid }: { uid?: string }) {
             </div>
           </div>
 
-          {/* Milestones Unlocked Trigger */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <Link
               href="/milestones"
@@ -181,14 +142,19 @@ export function GamificationHubCard({ uid }: { uid?: string }) {
             >
               <Trophy className="h-4 w-4 text-[#FFD166] shrink-0" aria-hidden="true" />
               <span className="tabular-nums">
-                {unlockedCount} / {totalMilestones} Milestones Unlocked
+                {unlockedCount} / {totalMilestones} Awards
               </span>
               <ArrowRight className="h-3.5 w-3.5 text-slate-300 shrink-0" aria-hidden="true" />
             </Link>
           </div>
         </div>
 
-        {/* Row 2: 3 Rotating Daily Quests */}
+        {/* Row 2: Apple Fitness Concentric 3-Ring Widget */}
+        <div className="relative z-10">
+          <AppleFitnessRingsWidget rings={fitnessRings} variant="dashboard" />
+        </div>
+
+        {/* Row 3: 3 Rotating Daily Quests */}
         <div className="relative z-10 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.12em] text-slate-300">

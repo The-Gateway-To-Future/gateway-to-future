@@ -76,6 +76,9 @@ export const MISTAKE_CODES = [
   "LESEN_SYNONYM_PARAPHRASE",
   "PRONUNCIATION_UMLAUT_CH",
   "CONNECTOR_COHERENCE",
+  "C1_NOMINAL_VERBAL_STYLE",
+  "C1_KONJUNKTIV_I_INDIRECT",
+  "C1_PARTIZIPIAL_ATTRIBUT",
 ] as const;
 
 export type MistakeCode = (typeof MISTAKE_CODES)[number];
@@ -83,7 +86,7 @@ export type MistakeCode = (typeof MISTAKE_CODES)[number];
 export interface RemediationDrillItem {
   id: string;
   errorKey: MistakeCode;
-  cefr: "A1" | "A2" | "B1" | "B2";
+  cefr: "A1" | "A2" | "B1" | "B2" | "C1";
   promptDe: string;
   options: { id: string; text: string }[];
   correctId: string;
@@ -957,6 +960,189 @@ export const MISTAKE_TAXONOMY: Record<MistakeCode, MistakeTaxonomyEntry> = {
       },
     ],
   },
+
+  C1_NOMINAL_VERBAL_STYLE: {
+    code: "C1_NOMINAL_VERBAL_STYLE",
+    axis: "prepositions_register",
+    shortLabel: "C1 Nominalstil (Genitiv)",
+    titleDe: "C1 Nominalisierung & Genitivpräpositionen (angesichts, infolge, ungeachtet)",
+    titleEn: "C1 Nominal vs. Verbal Style & Genitive Prepositions",
+    cefrBand: "B2–C1",
+    whyIndiansMissItHinglish:
+      "C1 Hochschule Schreiben aur Sprachbausteine mein 'weil / obwohl / wenn' wale simple B1 sentences ke badle compact Nominalstil ('angesichts steigender Kosten', 'ungeachtet zahlreicher Hürden') chahiye hota hai — aur yeh prepositions Genitiv maangti hain, Dativ nahi!",
+    goldenRuleDe: "weil → infolge/angesichts (+Gen.) | obwohl → trotz/ungeachtet (+Gen.) | um…zu → zwecks (+Gen.) | weil fehlt → mangels (+Gen.).",
+    classicTrap: {
+      wrong: "Angesichts den steigenden Mieten / Weil die Mieten steigen (repetitiv im C1-Aufsatz)",
+      right: "Angesichts der steigenden Mieten (Nominalstil + Genitiv Plural)",
+    },
+    recommendedGrammarHref: "/academy/c1/02-grammar/c1-grammar-01-nominalisierung",
+    remediationDrills: [
+      {
+        id: "dna-c1-nom-1",
+        errorKey: "C1_NOMINAL_VERBAL_STYLE",
+        cefr: "C1",
+        promptDe: "Formen Sie in den C1-Nominalstil um: „Weil belastbare Langzeitdaten fehlen, bleibt die Prognose unsicher.“",
+        options: [
+          { id: "a", text: "Mangels belastbarer Langzeitdaten bleibt die Prognose unsicher." },
+          { id: "b", text: "Zwecks belastbarer Langzeitdaten bleibt die Prognose unsicher." },
+          { id: "c", text: "Ungeachtet belastbaren Langzeitdaten bleibt die Prognose unsicher." },
+        ],
+        correctId: "a",
+        explanationDe: "„weil etwas fehlt“ wird nominal präzise durch „mangels + Genitiv“ ausgedrückt (Plural ohne Artikel: belastbarer Daten).",
+        explanationHinglish: "'fehlen' (kami hona) ka exact C1 Genitiv preposition 'mangels' hai → 'mangels belastbarer Langzeitdaten'!",
+      },
+      {
+        id: "dna-c1-nom-2",
+        errorKey: "C1_NOMINAL_VERBAL_STYLE",
+        cefr: "C1",
+        promptDe: "Ergänzen Sie im Genitiv: „_____ des demografischen Wandels wächst der Bedarf an Pflegefachkräften.“",
+        options: [
+          { id: "a", text: "Infolge" },
+          { id: "b", text: "Obwohl" },
+          { id: "c", text: "Damals" },
+        ],
+        correctId: "a",
+        explanationDe: "„Infolge + Genitiv“ („Infolge des … Wandels“) drückt die kausale Folge im gehobenen Stil aus.",
+        explanationHinglish: "'des Wandels' Genitiv hai — iske aage causal C1 preposition 'Infolge' ya 'Angesichts' aata hai!",
+      },
+      {
+        id: "dna-c1-nom-3",
+        errorKey: "C1_NOMINAL_VERBAL_STYLE",
+        cefr: "C1",
+        promptDe: "Welche Präposition ersetzt konzessives „obwohl“ auf C1-Niveau? „_____ erheblicher Kritik trat die Reform in Kraft.“",
+        options: [
+          { id: "a", text: "Ungeachtet" },
+          { id: "b", text: "Zwecks" },
+          { id: "c", text: "Anhand" },
+        ],
+        correctId: "a",
+        explanationDe: "„Ungeachtet + Genitiv“ entspricht konzessivem „trotz / obwohl“.",
+        explanationHinglish: "'Ungeachtet + Genitiv' = 'ke bawajood' (high-scoring C1 upgrade for 'trotz/obwohl')!",
+      },
+    ],
+  },
+
+  C1_KONJUNKTIV_I_INDIRECT: {
+    code: "C1_KONJUNKTIV_I_INDIRECT",
+    axis: "syntax_verbs",
+    shortLabel: "C1 Konjunktiv I",
+    titleDe: "Wissenschaftliche Indirekte Rede (Konjunktiv I: sei, habe, werde)",
+    titleEn: "C1 Academic Reported Speech (Konjunktiv I)",
+    cefrBand: "B2–C1",
+    whyIndiansMissItHinglish:
+      "English mein reported speech sirf past tense shift ('said that it was') hota hai. German C1 Textwiedergabe mein neutral distance dikhane ke liye Konjunktiv I ('er sei', 'sie habe', 'es werde') mandatory hai — aur jab Plural mein Konjunktiv I Indikativ jaisa dikhe ('sie haben'), tab Konjunktiv II ('sie hätten') lagta hai!",
+    goldenRuleDe: "3. Sg. Konjunktiv I = Präsensstamm + -e (er habe, es werde, er sei). Bei Formgleichheit im Plural → Konjunktiv II (sie hätten / würden).",
+    classicTrap: {
+      wrong: "Die Studie betont, das Modell ist sehr effizient.",
+      right: "Die Studie betont, das Modell sei sehr effizient.",
+    },
+    recommendedGrammarHref: "/academy/c1/02-grammar/c1-grammar-02-konjunktiv-1",
+    remediationDrills: [
+      {
+        id: "dna-c1-kj1-1",
+        errorKey: "C1_KONJUNKTIV_I_INDIRECT",
+        cefr: "C1",
+        promptDe: "Wählen Sie die korrekte C1-Wiedergabe: „Der Forschungsbericht hebt hervor, die Maßnahme _____ langfristig wirksam.“",
+        options: [
+          { id: "a", text: "sei" },
+          { id: "b", text: "ist" },
+          { id: "c", text: "seid" },
+        ],
+        correctId: "a",
+        explanationDe: "In der neutralen indirekten Rede steht 3. Person Singular Konjunktiv I von „sein“: „sei“.",
+        explanationHinglish: "Academic source quote karte waqt 'ist' nahi, neutral Konjunktiv I 'sei' lagao!",
+      },
+      {
+        id: "dna-c1-kj1-2",
+        errorKey: "C1_KONJUNKTIV_I_INDIRECT",
+        cefr: "C1",
+        promptDe: "Vergangenheit in der indirekten Rede: „Die Autorin legt dar, die Quote _____ sich seit 2020 verdoppelt.“",
+        options: [
+          { id: "a", text: "habe" },
+          { id: "b", text: "hatte" },
+          { id: "c", text: "hast" },
+        ],
+        correctId: "a",
+        explanationDe: "Für Vorzeitigkeit in der indirekten Rede nutzt man Perfekt im Konjunktiv I: „habe sich verdoppelt“ (niemals Präteritum!).",
+        explanationHinglish: "C1 Golden Rule: Indirekte Rede mein past ke liye 'hatte/war' (Präteritum) mana hai — hamesha 'habe/sei + Partizip II' aata hai!",
+      },
+      {
+        id: "dna-c1-kj1-3",
+        errorKey: "C1_KONJUNKTIV_I_INDIRECT",
+        cefr: "C1",
+        promptDe: "Plural-Ersatzform: „Kritiker wenden ein, viele Kommunen _____ derzeit über zu wenig Personal.“ (verfügen)",
+        options: [
+          { id: "a", text: "verfügten (bzw. würden verfügen)" },
+          { id: "b", text: "verfügt" },
+          { id: "c", text: "verfüge" },
+        ],
+        correctId: "a",
+        explanationDe: "Da „sie verfügen“ im Konjunktiv I mit dem Indikativ identisch ist, weicht man im Plural auf den Konjunktiv II aus.",
+        explanationHinglish: "Plural 'sie verfügen' Indikativ jaisa dikhta hai, isliye C1 rule ke mutabiq Konjunktiv II ('verfügten / würden verfügen') use hota hai.",
+      },
+    ],
+  },
+
+  C1_PARTIZIPIAL_ATTRIBUT: {
+    code: "C1_PARTIZIPIAL_ATTRIBUT",
+    axis: "reading_vocab",
+    shortLabel: "C1 Partizipialattribut",
+    titleDe: "Erweiterte Partizipialattribute & Gerundivum (zu + Partizip I)",
+    titleEn: "C1 Extended Participial Attributes & Gerundive",
+    cefrBand: "B2–C1",
+    whyIndiansMissItHinglish:
+      "German C1 Fachtexte mein Relativsatz ko Artikel aur Noun ke beech ghusa dete hain ('die gestern vom Senat beschlossene Reform'). Indian learners beech ke words mein kho jaate hain, ya Partizip I (active '-end') aur Partizip II (passive 'ge-...-t/-en') mix kar dete hain!",
+    goldenRuleDe: "Partizip I (-d) = aktiv & gleichzeitig | Partizip II = passiv/vorzeitig | zu + Partizip I = passiv + müssen/können.",
+    classicTrap: {
+      wrong: "die gestern veröffentlichende Studie (aktiv statt passiv!)",
+      right: "die gestern veröffentlichte Studie (= die Studie, die veröffentlicht wurde)",
+    },
+    recommendedGrammarHref: "/academy/c1/02-grammar/c1-grammar-03-partizipialattribute",
+    remediationDrills: [
+      {
+        id: "dna-c1-part-1",
+        errorKey: "C1_PARTIZIPIAL_ATTRIBUT",
+        cefr: "C1",
+        promptDe: "Wählen Sie das korrekte Partizip: „Die stetig _____ Studierendenzahl erfordert neue Hörsäle.“ (steigen = aktiv)",
+        options: [
+          { id: "a", text: "steigende" },
+          { id: "b", text: "gestiegene durch" },
+          { id: "c", text: "zu steigende" },
+        ],
+        correctId: "a",
+        explanationDe: "Die Zahl steigt selbst (aktiv, gleichzeitig) → Partizip I mit Adjektivendung: „die stetig steigende Studierendenzahl“.",
+        explanationHinglish: "Active ongoing process ('jo badh raha hai') = Partizip I ('steigend' + '-e' → 'steigende')!",
+      },
+      {
+        id: "dna-c1-part-2",
+        errorKey: "C1_PARTIZIPIAL_ATTRIBUT",
+        cefr: "C1",
+        promptDe: "Was bedeutet das Gerundivum: „ein nicht zu unterschätzendes Risiko“?",
+        options: [
+          { id: "a", text: "Ein Risiko, das nicht unterschätzt werden darf / kann" },
+          { id: "b", text: "Ein Risiko, das bereits gestern verschwunden ist" },
+          { id: "c", text: "Ein Risiko, das niemanden betrifft" },
+        ],
+        correctId: "a",
+        explanationDe: "„zu + Partizip I + Endung“ (Gerundivum) hat passivische Bedeutung mit Modalität (müssen/können/dürfen).",
+        explanationHinglish: "'zu + Partizip I' = passive modal ('jise underestimate nahi kiya ja sakta / nahi karna chahiye')!",
+      },
+      {
+        id: "dna-c1-part-3",
+        errorKey: "C1_PARTIZIPIAL_ATTRIBUT",
+        cefr: "C1",
+        promptDe: "Passivisches Linksattribut: „Alle im Antrag _____ Nachweise müssen im Original vorgelegt werden.“ (nennen)",
+        options: [
+          { id: "a", text: "genannten" },
+          { id: "b", text: "nennenden" },
+          { id: "c", text: "genannt" },
+        ],
+        correctId: "a",
+        explanationDe: "Die Nachweise wurden genannt (Passiv) → Partizip II + Plural-Endung nach „Alle“: „genannten“.",
+        explanationHinglish: "Nachweise khud nahi bol rahe, unhe mention kiya gaya hai (Passive) → Partizip II 'genannt' + '-en'!",
+      },
+    ],
+  },
 };
 
 export function isMistakeCode(value: unknown): value is MistakeCode {
@@ -1099,9 +1285,24 @@ export function classifyMistakeCodes(input: {
 
   // 12. Connectors / Coherence
   if (
-    /\b(konnektor|kohärenz|redemittel|außerdem|einerseits|andererseits|um\s+.*\s+zu|struktur)\b/i.test(blob)
+    /\b(konnektor|kohärenz|redemittel|außerdem|einerseits|andererseits|um\s+.*\s+zu|struktur|geschweige denn|gleichwohl)\b/i.test(blob)
   ) {
     hits.add("CONNECTOR_COHERENCE");
+  }
+
+  // 13. C1 Nominalstil & Genitivpräpositionen
+  if (/\b(nominalstil|nominalisierung|angesichts|infolge|ungeachtet|mangels|zwecks|genitivpräposition)\b/i.test(blob)) {
+    hits.add("C1_NOMINAL_VERBAL_STYLE");
+  }
+
+  // 14. C1 Konjunktiv I / Indirekte Rede
+  if (/\b(konjunktiv\s*i\b|indirekte rede|textwiedergabe|\bsei\b|\bseien\b|müsse|werde\b.*berichtet)\b/i.test(blob)) {
+    hits.add("C1_KONJUNKTIV_I_INDIRECT");
+  }
+
+  // 15. C1 Partizipialattribute & Gerundivum
+  if (/\b(partizipialattribut|linksattribut|gerundivum|partizip\s*i\b|zu\s+[a-zäöüß]+ende[nrms]?)\b/i.test(blob)) {
+    hits.add("C1_PARTIZIPIAL_ATTRIBUT");
   }
 
   // Section-aware fallback when no granular grammatical keyword matched

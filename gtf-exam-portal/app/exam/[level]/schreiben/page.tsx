@@ -72,7 +72,7 @@ function SchreibenExamPageInner() {
       st.examMode === "exam" && (st.expiredSections || []).includes("schreiben"),
     );
 
-    const cacheKey = `gtf_exam_test_${level}_${testId}`;
+    const cacheKey = `gtf_exam_test_v5_${level}_${testId}`;
     let hadCache = false;
     // 1. Instant cache check for <100ms load
     try {

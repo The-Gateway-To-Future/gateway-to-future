@@ -12,22 +12,29 @@ import {
   Lock,
   ShieldCheck,
   Sparkles,
-  Trophy,
   Zap,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { BreadcrumbHeader, HEADER_IMAGES } from "@/components/BreadcrumbHeader";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
+import { AppleFitnessRingsWidget } from "@/components/AppleFitnessRingsWidget";
+import {
+  MetallicAwardMedallion,
+  MilestoneInspectDrawer,
+} from "@/components/MetallicAwardMedallion";
 import { BRAND } from "@/lib/config";
 import type {
+  EvaluatedMilestone,
   MasteryRank,
   MilestoneCategory,
+  MilestoneCefrLevel,
   WeeklyTier,
 } from "@/lib/gamification/milestones";
 import { useGamification } from "@/lib/gamification/use-gamification";
 
 type StatusFilter = "all" | "unlocked" | "locked";
 type CategoryFilter = "all" | MilestoneCategory;
+type LevelFilter = "all" | MilestoneCefrLevel;
 
 const RANK_LIGHT_BADGE: Record<MasteryRank, string> = {
   Starter: "border-slate-200 bg-slate-100 text-slate-700",
@@ -46,7 +53,8 @@ const RANK_LIGHT_BAR: Record<MasteryRank, string> = {
 const TIER_ORDER: WeeklyTier[] = ["Bronze", "Silber", "Gold", "Platin", "Berlin-Ready"];
 
 const CATEGORY_LABELS: Record<MilestoneCategory, string> = {
-  language: "Language & Recall",
+  cefr_tiers: "CEFR Level Tiers",
+  language: "Recall & Streaks",
   exams_drills: "Exams & Drills",
   germany_career: "Germany Career",
 };
@@ -56,6 +64,9 @@ export default function MilestonesPage() {
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
+  const [levelFilter, setLevelFilter] = useState<LevelFilter>("all");
+  const [inspectedMilestone, setInspectedMilestone] =
+    useState<EvaluatedMilestone | null>(null);
 
   const milestones = view?.milestones ?? [];
   const unlockedCount = view?.unlockedMilestonesCount ?? 0;
@@ -67,14 +78,17 @@ export default function MilestonesPage() {
       if (statusFilter === "unlocked" && !m.unlocked) return false;
       if (statusFilter === "locked" && m.unlocked) return false;
       if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
+      if (levelFilter !== "all" && m.cefrLevel !== levelFilter) return false;
       return true;
     });
-  }, [milestones, statusFilter, categoryFilter]);
+  }, [milestones, statusFilter, categoryFilter, levelFilter]);
 
   const levelInfo = view?.levelInfo;
   const weeklyTier = view?.weeklyTier;
   const summary = view?.summary;
   const subdivisionStatuses = view?.subdivisionStatuses ?? [];
+  const cefrTierStatuses = view?.cefrTierStatuses ?? [];
+  const fitnessRings = view?.fitnessRings;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
@@ -86,9 +100,9 @@ export default function MilestonesPage() {
             { label: "Home", href: "/dashboard" },
             { label: "Milestones & Mastery" },
           ]}
-          eyebrow="GTF MASTERY & PROGRESSION ENGINE"
-          title="Milestones & Subdivision Mastery."
-          subtitle="Track your Level 1–50 XP progression, Weekly Tier league, Subdivision Mastery ranks, and all 32 concrete Language, Exam, and Germany Career milestones."
+          eyebrow="GTF MASTERY & COLLECTIBLE AWARD CABINET"
+          title="3-Ring Mastery & A1–C1 Award Medallions."
+          subtitle="Close your Daily Habit, Level Mastery, and Exam/Career Readiness rings and collect custom metallic German tier medallions from A1 Ankunft through C1-Koryphäe."
           theme="hub"
           backgroundImage={HEADER_IMAGES.hub}
           backHref="/dashboard"
@@ -111,98 +125,81 @@ export default function MilestonesPage() {
         />
 
         <div className="mx-auto max-w-6xl px-4 sm:px-8 py-7 sm:py-10 space-y-8 sm:space-y-10">
-          {/* 1. Cinematic Top 4-Stat Mastery Strip */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Level & XP */}
-            <div className="rounded-3xl border border-white/[0.08] bg-[#060B16] p-5 text-white shadow-glass-card flex flex-col justify-between gap-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                  PLAYER LEVEL (1–50)
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#FFD166]/35 bg-[#FFD166]/15 px-2.5 py-0.5 text-[10px] font-extrabold text-[#FFD166]">
-                  <Zap className="h-3 w-3" aria-hidden="true" />
-                  <span>{levelInfo?.rankTitleDe ?? "Starter"}</span>
-                </span>
-              </div>
-              <div>
-                <p className="text-3xl font-extrabold tracking-tight tabular-nums">
-                  Lvl {levelInfo?.level ?? 1}
-                </p>
-                <p className="text-xs text-slate-300 mt-0.5 tabular-nums">
-                  {(summary?.xp ?? 0).toLocaleString("en-US")} Total XP
-                </p>
-              </div>
+          {/* 1. Dark Obsidian Apple Fitness 3-Ring Showcase + 4-Stat Mastery Strip */}
+          <section className="rounded-3xl border border-white/[0.08] bg-[#060B16] p-5 sm:p-7 text-white shadow-glass-card space-y-6">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
               <div className="space-y-1">
+                <p className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#FFD166]">
+                  APPLE FITNESS-GRADE MASTERY TELEMETRY
+                </p>
+                <h2 className="gtf-display text-xl sm:text-2xl font-bold tracking-tight text-white">
+                  Concentric Readiness Rings
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#FFD166]/35 bg-[#FFD166]/15 px-3 py-1 font-extrabold text-[#FFD166] tabular-nums">
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    Lvl {levelInfo?.level ?? 1} · {levelInfo?.rankTitleDe ?? "Starter"}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.14] bg-white/[0.06] px-3 py-1 font-bold text-slate-200 tabular-nums">
+                  <Flame className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                  <span>{summary?.currentStreak ?? 1}d Streak</span>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-400/15 px-3 py-1 font-bold text-emerald-200 tabular-nums">
+                  <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {unlockedCount} / {totalCount} Unlocked
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {fitnessRings && (
+              <AppleFitnessRingsWidget rings={fitnessRings} variant="milestones" />
+            )}
+
+            {/* Compact 3-Tile League, Streak Freeze & XP Bar */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-1">
+              <div className="rounded-2xl border border-white/[0.09] bg-white/[0.04] p-4 space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <span>PLAYER XP CURVE</span>
+                  <span className="text-[#FFD166] tabular-nums">
+                    {(summary?.xp ?? 0).toLocaleString("en-US")} XP
+                  </span>
+                </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.10]">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-[#F59E0B] to-[#FFD166] transition-all duration-300 motion-reduce:transition-none"
                     style={{ width: `${Math.max(4, levelInfo?.progressPct ?? 0)}%` }}
                   />
                 </div>
-                <p className="text-[11px] text-slate-400 tabular-nums">
+                <p className="text-[11px] text-slate-300 tabular-nums">
                   {levelInfo?.xpNeededForNext
                     ? `${levelInfo.xpNeededForNext} XP to Level ${Math.min(50, (levelInfo.level || 1) + 1)}`
                     : "Max Level 50 Reached"}
                 </p>
               </div>
-            </div>
 
-            {/* Daily Streak & Freeze */}
-            <div className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-col justify-between gap-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                  DAILY STREAK
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                    (summary?.streakFreezeAvailable ?? 0) > 0
-                      ? "border-sky-200 bg-sky-50 text-sky-800"
-                      : "border-slate-200 bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                  <span>
-                    {(summary?.streakFreezeAvailable ?? 0) > 0
-                      ? "1 Streak Freeze Armed"
-                      : "Freeze Earns at 3d"}
+              <div className="rounded-2xl border border-white/[0.09] bg-white/[0.04] p-4 space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <span>WEEKLY LEAGUE</span>
+                  <span className="text-sky-300 tabular-nums">
+                    {weeklyTier?.weeklyXp ?? 0} XP / wk
                   </span>
-                </span>
-              </div>
-              <div className="flex items-baseline gap-2">
-                <Flame className="h-6 w-6 text-amber-500 shrink-0 self-center" aria-hidden="true" />
-                <p className="text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">
-                  {summary?.currentStreak ?? 1}d
-                </p>
-              </div>
-              <p className="text-xs text-slate-600 tabular-nums">
-                Longest streak: <strong className="text-slate-900">{summary?.longestStreak ?? 1} days</strong>
-              </p>
-            </div>
-
-            {/* Weekly Tier */}
-            <div className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-col justify-between gap-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                  WEEKLY TIER
-                </span>
-                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800 tabular-nums">
-                  {weeklyTier?.weeklyXp ?? 0} XP / wk
-                </span>
-              </div>
-              <div>
-                <p className="text-2xl font-extrabold tracking-tight text-slate-900">
-                  {weeklyTier?.tier ?? "Bronze"}
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1">
+                </div>
+                <div className="flex flex-wrap gap-1">
                   {TIER_ORDER.map((t) => {
                     const active = t === (weeklyTier?.tier ?? "Bronze");
                     return (
                       <span
                         key={t}
-                        className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
                           active
-                            ? "bg-slate-900 text-white"
-                            : "bg-slate-100 text-slate-500"
+                            ? "bg-[#FFD166] text-slate-950"
+                            : "bg-white/[0.06] text-slate-400"
                         }`}
                       >
                         {t}
@@ -210,55 +207,141 @@ export default function MilestonesPage() {
                     );
                   })}
                 </div>
-              </div>
-              <div className="space-y-1">
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-indigo-600 transition-all duration-300 motion-reduce:transition-none"
-                    style={{ width: `${weeklyTier?.progressPct ?? 0}%` }}
-                  />
-                </div>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="text-[11px] text-slate-300 tabular-nums">
                   {weeklyTier?.nextTier && weeklyTier?.nextTarget
                     ? `Next: ${weeklyTier.nextTier} at ${weeklyTier.nextTarget} XP`
-                    : "Top Tier: Berlin-Ready Unlocked!"}
+                    : "Top League: Berlin-Ready Unlocked!"}
                 </p>
               </div>
-            </div>
 
-            {/* Milestones Summary */}
-            <div className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-col justify-between gap-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                  TROPHY CABINET
-                </span>
-                <Award className="h-4 w-4 text-amber-600" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">
-                  {unlockedCount} / {totalCount}
-                </p>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Student Milestones Unlocked
-                </p>
-              </div>
-              <div className="space-y-1">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-emerald-600 transition-all duration-300 motion-reduce:transition-none"
-                    style={{
-                      width: `${Math.round((unlockedCount / Math.max(1, totalCount)) * 100)}%`,
-                    }}
-                  />
+              <div className="rounded-2xl border border-white/[0.09] bg-white/[0.04] p-4 space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <span>STREAK PROTECTION</span>
+                  <ShieldCheck className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
                 </div>
-                <p className="text-[11px] text-slate-500 tabular-nums">
-                  {lockedCount} remaining to unlock
+                <p className="text-sm font-extrabold text-white">
+                  {(summary?.streakFreezeAvailable ?? 0) > 0
+                    ? "1 Streak Freeze Armed"
+                    : "Freeze Re-arms Every 3d Streak"}
+                </p>
+                <p className="text-[11px] text-slate-300 tabular-nums">
+                  Best Streak: <strong className="text-white">{summary?.longestStreak ?? 1} days</strong>
                 </p>
               </div>
             </div>
           </section>
 
-          {/* 2. Live Subdivision Mastery Matrix (0–100% + Starter / Aufbau / Sicher / Prüfungsreif) */}
+          {/* 2. Level-Specific German CEFR Tier Ladders (A1 Ankunft -> C1 Akademie) */}
+          <section className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-7 shadow-xs space-y-5">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-4">
+              <div className="space-y-1">
+                <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  A1 – C1 LEVEL-SPECIFIC GERMAN TIER LADDERS
+                </p>
+                <h2 className="gtf-section-title text-xl sm:text-2xl">
+                  5 Distinct CEFR Progression Ladders
+                </h2>
+              </div>
+              <span className="text-xs font-semibold text-slate-500">
+                Tap any level pill below to filter its collectible medallions
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3.5">
+              {cefrTierStatuses.map((lad) => {
+                const isLevelSelected = levelFilter === lad.level;
+                return (
+                  <div
+                    key={lad.level}
+                    className={`rounded-2xl border p-4 flex flex-col justify-between gap-3.5 transition-all ${
+                      isLevelSelected
+                        ? "border-[#0F4C81] bg-sky-50/40 ring-1 ring-[#0F4C81]"
+                        : "border-slate-200 bg-slate-50/70 hover:bg-white"
+                    }`}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <MetallicAwardMedallion
+                          material={lad.material}
+                          badgeCode={lad.upperLabel}
+                          unlocked={lad.unlockedStepsCount > 0}
+                          progressPct={lad.masteryPct}
+                          tierStep={
+                            lad.unlockedStepsCount > 0
+                              ? (lad.unlockedStepsCount as 1 | 2 | 3 | 4)
+                              : 1
+                          }
+                          size="sm"
+                        />
+                        <div className="text-right">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            {lad.upperLabel} ({lad.themeDe})
+                          </span>
+                          <span className="text-lg font-extrabold text-slate-900 tabular-nums">
+                            {lad.masteryPct}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-extrabold text-slate-900">
+                          {lad.currentTierTitle}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {lad.nextTierTitle
+                            ? `Next: ${lad.nextTierTitle} (${lad.nextThresholdPct}%)`
+                            : "All 4 Tiers Mastered ✓"}
+                        </p>
+                      </div>
+
+                      <ol className="space-y-1 pt-1 border-t border-slate-200/80">
+                        {lad.steps.map((st) => (
+                          <li
+                            key={st.milestoneId}
+                            className={`flex items-center justify-between gap-1.5 text-[11px] font-semibold ${
+                              st.unlocked ? "text-emerald-800" : "text-slate-500"
+                            }`}
+                          >
+                            <span className="truncate">
+                              {st.unlocked ? "✓ " : `${st.step}. `}
+                              {st.title}
+                            </span>
+                            <span className="tabular-nums text-[10px] opacity-75">
+                              {st.thresholdPct}%
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLevelFilter((prev) => (prev === lad.level ? "all" : lad.level))
+                        }
+                        className={`flex-1 min-h-[40px] rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                          isLevelSelected
+                            ? "border-[#0F4C81] bg-[#0F4C81] text-white"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        {isLevelSelected ? "Filtered" : `${lad.upperLabel} Badges`}
+                      </button>
+                      <Link
+                        href={lad.academyHref}
+                        className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800 transition"
+                      >
+                        Train
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 3. Live Subdivision Mastery Matrix (A1–C1 + Studienkolleg + Mistake-DNA + Pathways) */}
           <section className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-7 shadow-xs space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-4">
               <div className="space-y-1">
@@ -319,19 +402,19 @@ export default function MilestonesPage() {
             </div>
           </section>
 
-          {/* 3. Filterable 32-Milestone Grid */}
+          {/* 4. Filterable Collectible Metallic Medallion Grid (Tap to Inspect) */}
           <section className="space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-200/80 pb-4">
               <div className="space-y-1">
                 <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
-                  STUDENT MILESTONE ROADMAP
+                  COLLECTIBLE AWARD MEDALLIONS · TAP ANY BADGE TO INSPECT
                 </p>
                 <h2 className="gtf-section-title">
-                  {filteredMilestones.length} Milestones Displayed
+                  {filteredMilestones.length} Awards Displayed
+                  {levelFilter !== "all" ? ` (${levelFilter.toUpperCase()})` : ""}
                 </h2>
               </div>
 
-              {/* Dual Ergonomic Filter Bars (44px min touch targets) */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-2xl border border-slate-200 bg-white p-1 shadow-2xs">
                   {(
@@ -363,7 +446,8 @@ export default function MilestonesPage() {
                   {(
                     [
                       { id: "all", label: "All Pillars" },
-                      { id: "language", label: "Language" },
+                      { id: "cefr_tiers", label: "A1–C1 Tiers" },
+                      { id: "language", label: "Recall" },
                       { id: "exams_drills", label: "Exams & Drills" },
                       { id: "germany_career", label: "Germany Career" },
                     ] as { id: CategoryFilter; label: string }[]
@@ -374,7 +458,7 @@ export default function MilestonesPage() {
                         key={cat.id}
                         type="button"
                         onClick={() => setCategoryFilter(cat.id)}
-                        className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                        className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
                           active
                             ? "border-[#0F4C81] bg-[#0F4C81] text-white"
                             : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
@@ -392,17 +476,18 @@ export default function MilestonesPage() {
               <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center space-y-3">
                 <Sparkles className="h-7 w-7 text-amber-500 mx-auto" aria-hidden="true" />
                 <p className="text-sm font-bold text-slate-900">
-                  No milestones match this filter yet.
+                  No awards match this filter combination yet.
                 </p>
                 <button
                   type="button"
                   onClick={() => {
                     setStatusFilter("all");
                     setCategoryFilter("all");
+                    setLevelFilter("all");
                   }}
                   className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer"
                 >
-                  Show All {totalCount} Milestones
+                  Show All {totalCount} Awards
                 </button>
               </div>
             ) : (
@@ -412,87 +497,129 @@ export default function MilestonesPage() {
                     key={ms.id}
                     className={`rounded-3xl border p-5 flex flex-col justify-between gap-4 transition-all ${
                       ms.unlocked
-                        ? "border-emerald-300/90 bg-gradient-to-br from-emerald-50/75 via-white to-white shadow-xs"
-                        : "border-slate-200/90 bg-white shadow-2xs"
+                        ? "border-emerald-300/90 bg-gradient-to-br from-slate-950 via-[#091224] to-[#0E1B33] text-white shadow-md"
+                        : "border-slate-200/90 bg-white text-slate-900 shadow-2xs"
                     }`}
                   >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded-md border border-slate-200 bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                            {ms.badgeCode}
+                    {/* Tappable Medallion Inspection Area (44px+ ergonomics) */}
+                    <button
+                      type="button"
+                      onClick={() => setInspectedMilestone(ms)}
+                      className="group w-full text-left flex items-start gap-4 min-h-[76px] cursor-pointer focus:outline-none"
+                    >
+                      <MetallicAwardMedallion
+                        material={ms.material}
+                        badgeCode={ms.badgeCode}
+                        unlocked={ms.unlocked}
+                        progressPct={ms.progressPct}
+                        tierStep={ms.tierStep}
+                        size="md"
+                      />
+
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span
+                            className={`text-[10px] font-bold uppercase tracking-wider ${
+                              ms.unlocked ? "text-slate-300" : "text-slate-500"
+                            }`}
+                          >
+                            {ms.levelThemeDe || CATEGORY_LABELS[ms.category]}
                           </span>
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                            {CATEGORY_LABELS[ms.category]}
+
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                              ms.unlocked
+                                ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-200"
+                                : "border-amber-200 bg-amber-50 text-amber-900"
+                            }`}
+                          >
+                            {ms.unlocked ? (
+                              <>
+                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                <span>+{ms.xpReward} XP</span>
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="h-3 w-3 text-amber-700" aria-hidden="true" />
+                                <span>+{ms.xpReward} XP</span>
+                              </>
+                            )}
                           </span>
                         </div>
 
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
-                            ms.unlocked
-                              ? "border-emerald-300 bg-emerald-100/80 text-emerald-900"
-                              : "border-amber-200 bg-amber-50 text-amber-900"
+                        <h3
+                          className={`text-base font-extrabold tracking-tight group-hover:underline ${
+                            ms.unlocked ? "text-white" : "text-slate-900"
                           }`}
                         >
-                          {ms.unlocked ? (
-                            <>
-                              <CheckCircle2 className="h-3 w-3 text-emerald-700" aria-hidden="true" />
-                              <span>+{ms.xpReward} XP Earned</span>
-                            </>
-                          ) : (
-                            <>
-                              <Lock className="h-3 w-3 text-amber-700" aria-hidden="true" />
-                              <span>+{ms.xpReward} XP</span>
-                            </>
-                          )}
-                        </span>
-                      </div>
-
-                      <div>
-                        <h3 className="text-base font-extrabold tracking-tight text-slate-900 flex items-center gap-1.5">
-                          {ms.unlocked && (
-                            <Trophy
-                              className="h-4 w-4 text-emerald-600 shrink-0"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span>{ms.title}</span>
+                          {ms.title}
                         </h3>
-                        <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+
+                        <p
+                          className={`text-xs leading-relaxed line-clamp-2 ${
+                            ms.unlocked ? "text-slate-300" : "text-slate-600"
+                          }`}
+                        >
                           {ms.description}
                         </p>
                       </div>
-                    </div>
+                    </button>
 
-                    <div className="space-y-3 pt-2 border-t border-slate-100">
+                    <div
+                      className={`space-y-3 pt-3 border-t ${
+                        ms.unlocked ? "border-white/[0.10]" : "border-slate-100"
+                      }`}
+                    >
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs font-bold tabular-nums">
-                          <span className={ms.unlocked ? "text-emerald-800" : "text-slate-800"}>
+                          <span className={ms.unlocked ? "text-emerald-300" : "text-slate-800"}>
                             {ms.current} / {ms.target} {ms.unitLabel}
                           </span>
-                          <span className="text-slate-500">{ms.progressPct}%</span>
+                          <span className={ms.unlocked ? "text-slate-300" : "text-slate-500"}>
+                            {ms.progressPct}%
+                          </span>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={`h-2 w-full overflow-hidden rounded-full ${
+                            ms.unlocked ? "bg-white/[0.12]" : "bg-slate-100"
+                          }`}
+                        >
                           <div
                             className={`h-full rounded-full transition-all duration-300 motion-reduce:transition-none ${
-                              ms.unlocked ? "bg-emerald-600" : "bg-[#0F4C81]"
+                              ms.unlocked
+                                ? "bg-gradient-to-r from-emerald-400 to-teal-300"
+                                : "bg-[#0F4C81]"
                             }`}
                             style={{ width: `${ms.progressPct}%` }}
                           />
                         </div>
                       </div>
 
-                      <Link
-                        href={ms.ctaHref}
-                        className={`inline-flex min-h-[44px] w-full items-center justify-between rounded-2xl px-4 py-2.5 text-xs font-bold transition-colors ${
-                          ms.unlocked
-                            ? "border border-emerald-200 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100"
-                            : "bg-slate-900 text-white hover:bg-slate-800"
-                        }`}
-                      >
-                        <span>{ms.unlocked ? `Unlocked · ${ms.ctaLabel}` : ms.ctaLabel}</span>
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setInspectedMilestone(ms)}
+                          className={`min-h-[44px] rounded-2xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                            ms.unlocked
+                              ? "border-white/[0.18] bg-white/[0.08] text-white hover:bg-white/[0.15]"
+                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          Inspect
+                        </button>
+
+                        <Link
+                          href={ms.ctaHref}
+                          className={`flex-1 inline-flex min-h-[44px] items-center justify-between rounded-2xl px-4 py-2.5 text-xs font-bold transition-colors ${
+                            ms.unlocked
+                              ? "bg-[#FFD166] text-slate-950 hover:bg-amber-300"
+                              : "bg-slate-900 text-white hover:bg-slate-800"
+                          }`}
+                        >
+                          <span className="truncate">{ms.ctaLabel}</span>
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        </Link>
+                      </div>
                     </div>
                   </article>
                 ))}
@@ -501,6 +628,11 @@ export default function MilestonesPage() {
           </section>
         </div>
       </main>
+
+      <MilestoneInspectDrawer
+        milestone={inspectedMilestone}
+        onClose={() => setInspectedMilestone(null)}
+      />
 
       <footer className="border-t border-slate-200 bg-white py-10 pb-24 lg:pb-10 px-4 sm:px-8">
         <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-500">

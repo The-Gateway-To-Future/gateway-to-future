@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { BreadcrumbHeader, HEADER_IMAGES, resolveHeaderImage } from "@/components/BreadcrumbHeader";
-import { SubdivisionCard } from "@/components/SubdivisionCard";
+import { SubdivisionCard, type SubdivisionAccentTone } from "@/components/SubdivisionCard";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { BRAND, CEFR_LEVELS, LEVEL_META, type CefrLevel } from "@/lib/config";
 
@@ -9,31 +9,43 @@ const LEVEL_CARDS: {
   level: CefrLevel;
   indexLabel: string;
   badge: string;
+  accentTone: SubdivisionAccentTone;
   metaItems: string[];
 }[] = [
   {
     level: "a1",
     indexLabel: "LEVEL 01 · ANFÄNGER",
     badge: "START DEUTSCH 1",
+    accentTone: "sky",
     metaItems: ["4 Subdivisions", "Foundations", "Audio Lab"],
   },
   {
     level: "a2",
     indexLabel: "LEVEL 02 · GRUNDLAGEN",
     badge: "ELEMENTAR A2",
+    accentTone: "emerald",
     metaItems: ["4 Subdivisions", "Alltag & Beruf", "Modelltests"],
   },
   {
     level: "b1",
     indexLabel: "LEVEL 03 · MITTELSTUFE",
     badge: "VISA & AUSBILDUNG",
+    accentTone: "amber",
     metaItems: ["4 Subdivisions", "Goethe / telc B1", "AI Sprechen"],
   },
   {
     level: "b2",
     indexLabel: "LEVEL 04 · GUTE MITTELSTUFE",
     badge: "122 SÄULEN · B2",
-    metaItems: ["4 Subdivisions", "122 Säulen Grammar", "Professional B2"],
+    accentTone: "violet",
+    metaItems: ["4 Subdivisions", "122 Säulen", "Professional B2"],
+  },
+  {
+    level: "c1",
+    indexLabel: "LEVEL 05 · OBERSTUFE & HOCHSCHULE",
+    badge: "TELC C1 HOCHSCHULE",
+    accentTone: "sky",
+    metaItems: ["4 Subdivisions", "Nominalstil & Konj. I", "Goethe / telc C1"],
   },
 ];
 
@@ -57,22 +69,22 @@ export default function AcademyPage() {
           backLabel="Hub"
         />
 
-        <section className="mx-auto max-w-6xl px-4 sm:px-8 py-12 space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+        <section className="mx-auto max-w-6xl px-4 sm:px-8 pt-5 pb-10 sm:py-9 space-y-5 sm:space-y-7">
+          <div className="flex items-end justify-between gap-3 border-b border-slate-200/80 pb-3 sm:pb-4">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+              <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
                 LEVEL 02 · CEFR TRACK SELECTION
               </p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              <h2 className="gtf-section-title">
                 {CEFR_LEVELS.length} Certified Language Levels
               </h2>
             </div>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-              Goethe · telc · DTZ
+            <span className="hidden sm:inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 shadow-2xs">
+              Goethe · telc · TestDaF
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             {(LEVEL_CARDS || []).map((item) => {
               const meta = LEVEL_META[item.level];
               return (
@@ -84,6 +96,7 @@ export default function AcademyPage() {
                   href={`/academy/${item.level}`}
                   ctaLabel={`Open ${meta.label} Subdivisions`}
                   theme="academy"
+                  accentTone={item.accentTone}
                   imageUrl={resolveHeaderImage(item.level)}
                   badge={item.badge}
                   metaItems={item.metaItems}

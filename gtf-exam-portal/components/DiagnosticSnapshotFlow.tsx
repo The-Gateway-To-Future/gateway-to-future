@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { WebOnly } from "@/components/ReaderAppNotice";
 import { useAuth } from "@/lib/auth-context";
+import { shuffleCorrectIdSequence } from "@/lib/exam/shuffle-options";
 import { resolveProgressUid } from "@/lib/firebase/progress";
 import { recordGamificationEvent } from "@/lib/gamification/store";
 import { recordMistakeOccurrences } from "@/lib/mistake-dna/store";
@@ -34,7 +35,7 @@ interface SpotCheckItem {
   tipHinglish: string;
 }
 
-const SPOT_CHECKS: SpotCheckItem[] = [
+const RAW_SPOT_CHECKS: SpotCheckItem[] = [
   {
     id: "sc-weil",
     mistakeCode: "WORD_ORDER_WEIL",
@@ -65,11 +66,16 @@ const SPOT_CHECKS: SpotCheckItem[] = [
   },
 ];
 
+const SPOT_CHECKS: SpotCheckItem[] = shuffleCorrectIdSequence(
+  RAW_SPOT_CHECKS,
+  "gtf-diagnostic-spot-checks-v2",
+);
+
 const GOALS: { id: DiagnosticGoal; label: string; sub: string }[] = [
-  { id: "studienkolleg_uni", label: "Studienkolleg & Uni", sub: "§ 16b · B2 + C-Test" },
+  { id: "studienkolleg_uni", label: "Studienkolleg & Uni", sub: "§ 16b · B2/C1 + C-Test" },
   { id: "ausbildung_dual", label: "Dual Ausbildung", sub: "§ 16a · B1 + IHK" },
-  { id: "pflege_medizin", label: "Pflege & Medizin", sub: "§ 16d / § 81a · B2" },
-  { id: "german_only", label: "German Mastery", sub: "Goethe / telc A1–B2" },
+  { id: "pflege_medizin", label: "Pflege & Medizin", sub: "§ 16d / § 81a · B2/C1" },
+  { id: "german_only", label: "German Mastery", sub: "Goethe / telc A1–C1" },
 ];
 
 const CEFR_LEVELS: { id: SelfReportedCefr; label: string }[] = [
@@ -78,6 +84,7 @@ const CEFR_LEVELS: { id: SelfReportedCefr; label: string }[] = [
   { id: "A2", label: "A2" },
   { id: "B1", label: "B1" },
   { id: "B2", label: "B2" },
+  { id: "C1", label: "C1" },
 ];
 
 export function DiagnosticSnapshotFlow({

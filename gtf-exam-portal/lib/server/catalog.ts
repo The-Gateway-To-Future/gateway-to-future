@@ -48,6 +48,15 @@ import {
   GRAMMAR_PILLAR_FLASHCARD_DECKS,
 } from "@/lib/flashcard-decks-data";
 import { HOEREN_LAB_SCRIPTS } from "@/lib/hoeren-lab-scripts";
+import {
+  shuffleExamTestMcqs,
+  shuffleWorkbookMcqs,
+} from "@/lib/exam/shuffle-options";
+import {
+  C1_CORE_LABS,
+  C1_EXAM_TESTS,
+  C1_HOCHSCHULE_EXECUTIVE_DECK,
+} from "@/lib/content-expansion/c1-curriculum";
 
 const RUNTIME_ROOT = Reflect.apply(process.cwd, process, []) as string;
 const LOCAL_STORE_DIR = path.join(RUNTIME_ROOT, ".local-store");
@@ -429,7 +438,10 @@ function sanitizeWorkbookBoundary(wb: Workbook): Workbook {
         : loadFlashcardsFromQuestionBank(wb.id);
     const pillarDeck = GRAMMAR_PILLAR_FLASHCARD_DECKS[wb.id];
     const levelKey = (wb.level || "a1").toLowerCase();
-    const levelPool = CEFR_LEVEL_FLASHCARD_POOLS[levelKey] || CEFR_LEVEL_FLASHCARD_POOLS.a1 || [];
+    const levelPool =
+      levelKey === "c1"
+        ? C1_HOCHSCHULE_EXECUTIVE_DECK
+        : CEFR_LEVEL_FLASHCARD_POOLS[levelKey] || CEFR_LEVEL_FLASHCARD_POOLS.a1 || [];
     const mergedCards: FlashcardDeckItem[] = [];
     const seenIds = new Set<string>();
     const pushUnique = (c: FlashcardDeckItem) => {
@@ -459,7 +471,7 @@ function sanitizeWorkbookBoundary(wb: Workbook): Workbook {
       questions: [],
     };
   }
-  return {
+  return shuffleWorkbookMcqs({
     ...wb,
     contentType,
     module,
@@ -467,7 +479,7 @@ function sanitizeWorkbookBoundary(wb: Workbook): Workbook {
       contentType === "exam_hoeren" || contentType === "exam_sprechen" ? wb.audioUrl : "",
     grammarNotes: undefined,
     flashcards: [],
-  };
+  });
 }
 
 export function getAllWorkbooks(): Workbook[] {
@@ -847,6 +859,7 @@ const BUNDLED_EXAM_TESTS: Record<string, ExamTest> = {
   "gtf-b2-modelltest-1": b2Modelltest1Raw as unknown as ExamTest,
   "gtf-b2-modelltest-2": b2Modelltest2Raw as unknown as ExamTest,
   "gtf-b2-modelltest-3": b2Modelltest3Raw as unknown as ExamTest,
+  ...C1_EXAM_TESTS,
   "gtf-m_kurs-modelltest-1": mKursModelltest1Raw as unknown as ExamTest,
   "gtf-t_kurs-modelltest-1": tKursModelltest1Raw as unknown as ExamTest,
   "gtf-w_kurs-modelltest-1": wKursModelltest1Raw as unknown as ExamTest,
@@ -854,7 +867,7 @@ const BUNDLED_EXAM_TESTS: Record<string, ExamTest> = {
   "gtf-ausbildung_pflege-modelltest-1": pflegeModelltest1Raw as unknown as ExamTest,
 };
 
-export function getServerExamTest(levelRaw: string, testId?: string): ExamTest {
+function resolveRawServerExamTest(levelRaw: string, testId?: string): ExamTest {
   const level: Level = isLevel(levelRaw) ? levelRaw : "b1";
   const cleanTestId = (testId || "").trim().toLowerCase();
 
@@ -972,6 +985,11 @@ export function getServerExamTest(levelRaw: string, testId?: string): ExamTest {
     base.id = testId;
   }
   return base;
+}
+
+export function getServerExamTest(levelRaw: string, testId?: string): ExamTest {
+  const raw = resolveRawServerExamTest(levelRaw, testId);
+  return shuffleExamTestMcqs(raw);
 }
 
 /**
@@ -1106,7 +1124,10 @@ export async function getWorkbookForClient(
     viewerEmail: email,
     audioUrl: resolvedAudioUrl,
     audioAnnouncement:
-      resolvedAudioUrl && isHoeren ? HOEREN_LAB_SCRIPTS[wb.id]?.announcement : undefined,
+      resolvedAudioUrl && isHoeren
+        ? HOEREN_LAB_SCRIPTS[wb.id]?.announcement ||
+          C1_CORE_LABS.find((l) => l.id === wb.id)?.hoerenScript?.announcement
+        : undefined,
     hoerenTranscript: resolvedAudioUrl && isHoeren ? wb.hoerenTranscript : undefined,
     skill: isGrammar ? "grammar" : wb.skill || (isHoeren ? "hoeren" : undefined),
     grammarNotes: isGrammar ? wb.grammarNotes : undefined,

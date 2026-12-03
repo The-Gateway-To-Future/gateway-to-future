@@ -1,21 +1,34 @@
 /**
- * Gateway To Future (GTF) — Phase 4 Mastery, Subdivision Progress & Milestone Engine
+ * Gateway To Future (GTF) — Phase 5 Mastery, Level-Specific CEFR Tiers & Milestone Engine
  *
  * Pure, deterministic definitions for:
  *  - Level 1–50 XP progression curve & German rank titles
  *  - Weekly Tier progression (`Bronze` -> `Silber` -> `Gold` -> `Platin` -> `Berlin-Ready`)
  *  - Subdivision Mastery % (`0–100%`) & 4 German Ranks (`Starter`, `Aufbau`, `Sicher`, `Prüfungsreif`)
- *  - 32 Concrete Total Student Milestones across Language, Exams/Drills, and Germany Career
+ *    across CEFR A1–C1, Studienkolleg M/T/W/G-Kurs, Mistake-DNA, Pathways, and Ausbildung OS
+ *  - Distinct Level-Specific CEFR Tier Ladders (A1 Ankunft, A2 Alltag, B1 Durchbruch, B2 Karriere, C1 Akademie)
+ *  - 46 Concrete Total Student Milestones (20 CEFR Level-Tier Medallions + 26 Recall, Drill, Exam & Career Awards)
  *  - 3 Rotating Daily Quests with deterministic local-date rotation & Daily Sweep Bonus
  *
- * Zero heavy data imports so client bundles stay ultra-lean (<6 KB gzipped).
+ * Zero heavy data imports so client bundles stay ultra-lean (<7 KB gzipped).
  */
 
 export type WeeklyTier = "Bronze" | "Silber" | "Gold" | "Platin" | "Berlin-Ready";
 
 export type MasteryRank = "Starter" | "Aufbau" | "Sicher" | "Prüfungsreif";
 
-export type MilestoneCategory = "language" | "exams_drills" | "germany_career";
+export type MilestoneCategory = "cefr_tiers" | "language" | "exams_drills" | "germany_career";
+
+export type MilestoneCefrLevel = "a1" | "a2" | "b1" | "b2" | "c1";
+
+export type MedallionMaterial =
+  | "a1_copper"
+  | "a2_silver_emerald"
+  | "b1_berlin_gold"
+  | "b2_sapphire_platinum"
+  | "c1_imperial_violet"
+  | "proctor_titanium"
+  | "career_crimson_gold";
 
 export type SubdivisionMasteryKey =
   | "division:academy"
@@ -41,6 +54,11 @@ export type SubdivisionMasteryKey =
   | "academy:b2:02-grammar"
   | "academy:b2:03-hoeren-lesen"
   | "academy:b2:04-modelltests"
+  | "academy:c1"
+  | "academy:c1:01-vocabulary"
+  | "academy:c1:02-grammar"
+  | "academy:c1:03-hoeren-lesen"
+  | "academy:c1:04-modelltests"
   | "stk:m_kurs"
   | "stk:t_kurs"
   | "stk:w_kurs"
@@ -79,6 +97,48 @@ export interface SubdivisionMasteryStatus {
   rank: MasteryRank;
 }
 
+export interface CefrTierStepMeta {
+  step: 1 | 2 | 3 | 4;
+  title: string;
+  thresholdPct: number;
+  milestoneId: string;
+  subtitle: string;
+}
+
+export interface CefrLevelTierLadder {
+  level: MilestoneCefrLevel;
+  upperLabel: "A1" | "A2" | "B1" | "B2" | "C1";
+  themeDe: string;
+  material: MedallionMaterial;
+  academyHref: string;
+  steps: readonly [CefrTierStepMeta, CefrTierStepMeta, CefrTierStepMeta, CefrTierStepMeta];
+}
+
+export interface EvaluatedCefrTierStatus {
+  level: MilestoneCefrLevel;
+  upperLabel: "A1" | "A2" | "B1" | "B2" | "C1";
+  themeDe: string;
+  material: MedallionMaterial;
+  academyHref: string;
+  masteryPct: number;
+  unlockedStepsCount: number; // 0..4
+  currentTierTitle: string;
+  nextTierTitle: string | null;
+  nextThresholdPct: number | null;
+  steps: (CefrTierStepMeta & { unlocked: boolean })[];
+}
+
+export interface FitnessRingsSnapshot {
+  dailyHabitPct: number; // 0..100 (Outer Coral-Rose Ring)
+  dailyHabitDetail: string;
+  levelMasteryPct: number; // 0..100 (Middle Emerald Ring)
+  levelMasteryLabel: string;
+  levelMasteryDetail: string;
+  activeCefrLevel: MilestoneCefrLevel;
+  examCareerReadinessPct: number; // 0..100 (Inner Cyan-Sky Ring)
+  examCareerDetail: string;
+}
+
 export interface GamificationMetricsSnapshot {
   xp: number;
   level: number;
@@ -101,7 +161,13 @@ export interface GamificationMetricsSnapshot {
 
 export interface StudentMilestoneDefinition {
   id: string;
+  /** Optional legacy Phase-4 ID that also counts as unlocking this milestone. */
+  legacyAliasId?: string;
   category: MilestoneCategory;
+  cefrLevel?: MilestoneCefrLevel;
+  tierStep?: 1 | 2 | 3 | 4;
+  levelThemeDe?: string;
+  material: MedallionMaterial;
   title: string;
   description: string;
   xpReward: number;
@@ -113,7 +179,8 @@ export interface StudentMilestoneDefinition {
   evaluateCurrent: (m: GamificationMetricsSnapshot) => number;
 }
 
-export interface EvaluatedMilestone extends Omit<StudentMilestoneDefinition, "evaluateCurrent"> {
+export interface EvaluatedMilestone
+  extends Omit<StudentMilestoneDefinition, "evaluateCurrent"> {
   current: number;
   unlocked: boolean;
   progressPct: number;
@@ -150,6 +217,235 @@ export const DAILY_QUEST_SWEEP_BONUS_XP = 75;
 export const MAX_PLAYER_LEVEL = 50;
 
 /**
+ * Distinct German CEFR Tier Ladders for A1, A2, B1, B2, and C1.
+ */
+export const CEFR_LEVEL_TIER_LADDERS: readonly CefrLevelTierLadder[] = [
+  {
+    level: "a1",
+    upperLabel: "A1",
+    themeDe: "Ankunft",
+    material: "a1_copper",
+    academyHref: "/academy/a1",
+    steps: [
+      {
+        step: 1,
+        title: "Erster Schritt",
+        thresholdPct: 15,
+        milestoneId: "cefr-a1-tier-1",
+        subtitle: "First greetings, numbers, and Berlin survival phrases unlocked.",
+      },
+      {
+        step: 2,
+        title: "Alltag-Starter",
+        thresholdPct: 35,
+        milestoneId: "cefr-a1-tier-2",
+        subtitle: "Routine shopping, BVG directions, and V2 sentence order active.",
+      },
+      {
+        step: 3,
+        title: "Klartext A1",
+        thresholdPct: 60,
+        milestoneId: "cefr-a1-tier-3",
+        subtitle: "Clear A1 listening, modal verbs, and short formal/informal notes.",
+      },
+      {
+        step: 4,
+        title: "A1-Sicher",
+        thresholdPct: 85,
+        milestoneId: "cefr-a1-tier-4",
+        subtitle: "Full Start Deutsch 1 / Goethe A1 proctor readiness achieved.",
+      },
+    ],
+  },
+  {
+    level: "a2",
+    upperLabel: "A2",
+    themeDe: "Alltag",
+    material: "a2_silver_emerald",
+    academyHref: "/academy/a2",
+    steps: [
+      {
+        step: 1,
+        title: "Gesprächsbereit",
+        thresholdPct: 15,
+        milestoneId: "cefr-a2-tier-1",
+        subtitle: "Perfekt (haben/sein) and everyday dialogue turns established.",
+      },
+      {
+        step: 2,
+        title: "Stadt-Navigator",
+        thresholdPct: 35,
+        milestoneId: "cefr-a2-tier-2",
+        subtitle: "Bürgeramt, doctor appointments, and Wechselpräpositionen steady.",
+      },
+      {
+        step: 3,
+        title: "Souverän A2",
+        thresholdPct: 60,
+        milestoneId: "cefr-a2-tier-3",
+        subtitle: "Nebensätze (weil/dass/wenn) and schedule-shift Hören traps cleared.",
+      },
+      {
+        step: 4,
+        title: "A2-Fest",
+        thresholdPct: 85,
+        milestoneId: "cefr-a2-tier-4",
+        subtitle: "Complete Goethe / telc A2 elementary fluency locked in.",
+      },
+    ],
+  },
+  {
+    level: "b1",
+    upperLabel: "B1",
+    themeDe: "Durchbruch",
+    material: "b1_berlin_gold",
+    academyHref: "/academy/b1",
+    steps: [
+      {
+        step: 1,
+        title: "Zertifikat-Jäger",
+        thresholdPct: 15,
+        milestoneId: "cefr-b1-tier-1",
+        subtitle: "Entered independent B1 grammar, Relativsätze, and workplace vocabulary.",
+      },
+      {
+        step: 2,
+        title: "Argument-Bauer",
+        thresholdPct: 35,
+        milestoneId: "cefr-b1-tier-2",
+        subtitle: "Structured opinions with obwohl, trotzdem, and um…zu connectors.",
+      },
+      {
+        step: 3,
+        title: "Prüfungsstark",
+        thresholdPct: 60,
+        milestoneId: "cefr-b1-tier-3",
+        subtitle: "≥60% B1visa/Ausbildung benchmark across reading, listening & writing.",
+      },
+      {
+        step: 4,
+        title: "B1-Meister",
+        thresholdPct: 85,
+        milestoneId: "cefr-b1-tier-4",
+        subtitle: "Commanding Goethe / telc B1 & DTZ independent communication.",
+      },
+    ],
+  },
+  {
+    level: "b2",
+    upperLabel: "B2",
+    themeDe: "Karriere",
+    material: "b2_sapphire_platinum",
+    academyHref: "/academy/b2",
+    steps: [
+      {
+        step: 1,
+        title: "Berufssprache",
+        thresholdPct: 15,
+        milestoneId: "cefr-b2-tier-1",
+        subtitle: "122-Säulen professional & clinical B2 vocabulary initiated.",
+      },
+      {
+        step: 2,
+        title: "Fach-Kommunikator",
+        thresholdPct: 35,
+        milestoneId: "cefr-b2-tier-2",
+        subtitle: "Passiversatzformen, subjektive Modalverben & shift handovers sharp.",
+      },
+      {
+        step: 3,
+        title: "Verhandlungssicher",
+        thresholdPct: 60,
+        milestoneId: "cefr-b2-tier-3",
+        subtitle: "Nuanced B2 Beruf / Pflege argumentation and Sprachbausteine precision.",
+      },
+      {
+        step: 4,
+        title: "B2-Elite",
+        thresholdPct: 85,
+        milestoneId: "cefr-b2-tier-4",
+        subtitle: "Hospital Anerkennung (§ 16d / § 81a) & Studienkolleg B2 mastery.",
+      },
+    ],
+  },
+  {
+    level: "c1",
+    upperLabel: "C1",
+    themeDe: "Akademie",
+    material: "c1_imperial_violet",
+    academyHref: "/academy/c1",
+    steps: [
+      {
+        step: 1,
+        title: "Hochschul-Aspirant",
+        thresholdPct: 15,
+        milestoneId: "cefr-c1-tier-1",
+        subtitle: "Academic C1 register, Genitiv prepositions & research lexis started.",
+      },
+      {
+        step: 2,
+        title: "Debatten-Profi",
+        thresholdPct: 35,
+        milestoneId: "cefr-c1-tier-2",
+        subtitle: "Konjunktiv I neutral source reporting & colloquium listening active.",
+      },
+      {
+        step: 3,
+        title: "Stil-Meister",
+        thresholdPct: 60,
+        milestoneId: "cefr-c1-tier-3",
+        subtitle: "Nominalisierung, erweiterte Partizipialattribute & Funktionsverben mastered.",
+      },
+      {
+        step: 4,
+        title: "C1-Koryphäe",
+        thresholdPct: 85,
+        milestoneId: "cefr-c1-tier-4",
+        subtitle: "Goethe C1 & telc C1 Hochschule university-level excellence.",
+      },
+    ],
+  },
+];
+
+export function evaluateCefrTierStatuses(
+  subdivisionMastery: Record<SubdivisionMasteryKey, number>,
+  persistedUnlockedIds: string[] = [],
+): EvaluatedCefrTierStatus[] {
+  const unlockedSet = new Set(persistedUnlockedIds);
+
+  return CEFR_LEVEL_TIER_LADDERS.map((ladder) => {
+    const masteryKey = `academy:${ladder.level}` as SubdivisionMasteryKey;
+    const masteryPct = Math.max(0, Math.min(100, Math.round(subdivisionMastery[masteryKey] || 0)));
+
+    const steps = ladder.steps.map((st) => ({
+      ...st,
+      unlocked: unlockedSet.has(st.milestoneId) || masteryPct >= st.thresholdPct,
+    }));
+
+    const unlockedSteps = steps.filter((s) => s.unlocked);
+    const nextLocked = steps.find((s) => !s.unlocked) || null;
+    const currentTierTitle =
+      unlockedSteps.length > 0
+        ? unlockedSteps[unlockedSteps.length - 1].title
+        : `${ladder.upperLabel} · ${ladder.themeDe}`;
+
+    return {
+      level: ladder.level,
+      upperLabel: ladder.upperLabel,
+      themeDe: ladder.themeDe,
+      material: ladder.material,
+      academyHref: ladder.academyHref,
+      masteryPct,
+      unlockedStepsCount: unlockedSteps.length,
+      currentTierTitle,
+      nextTierTitle: nextLocked ? nextLocked.title : null,
+      nextThresholdPct: nextLocked ? nextLocked.thresholdPct : null,
+      steps,
+    };
+  });
+}
+
+/**
  * Cumulative XP required to reach `level` (1-indexed, Level 1 = 0 XP, Level 50 = 54,635 XP).
  */
 export function xpThresholdForLevel(level: number): number {
@@ -162,7 +458,7 @@ export function xpThresholdForLevel(level: number): number {
 }
 
 export function resolveLevelTitle(level: number): { de: string; en: string } {
-  if (level >= 45) return { de: "Berlin-Meister", en: "Berlin Master" };
+  if (level >= 45) return { de: "C1-Koryphäe", en: "Academic Luminary" };
   if (level >= 35) return { de: "Fachsprache-Ass", en: "Specialist Scholar" };
   if (level >= 25) return { de: "Prüfungskandidat", en: "Proctor Contender" };
   if (level >= 15) return { de: "Mittelstufe-Profi", en: "B1/B2 Builder" };
@@ -294,7 +590,7 @@ export function resolveSubdivisionKeyFromHref(href?: string | null): Subdivision
     if (lvl === "pflege" || lvl === "ausbildung_pflege" || lvl === "b1_b2") {
       return "division:pflege";
     }
-    if (lvl === "a1" || lvl === "a2" || lvl === "b1" || lvl === "b2") {
+    if (lvl === "a1" || lvl === "a2" || lvl === "b1" || lvl === "b2" || lvl === "c1") {
       if (!mod) return `academy:${lvl}`;
       if (mod.includes("vocabulary") || mod === "flashcards") {
         return `academy:${lvl}:01-vocabulary`;
@@ -321,10 +617,11 @@ export const SUBDIVISION_DISPLAY_META: {
   shortLabel: string;
   href: string;
 }[] = [
-  { key: "academy:a1", label: "German A1 · Anfänger", shortLabel: "CEFR A1", href: "/academy/a1" },
-  { key: "academy:a2", label: "German A2 · Grundlagen", shortLabel: "CEFR A2", href: "/academy/a2" },
-  { key: "academy:b1", label: "German B1 · Mittelstufe", shortLabel: "CEFR B1", href: "/academy/b1" },
-  { key: "academy:b2", label: "German B2 · 122 Säulen", shortLabel: "CEFR B2", href: "/academy/b2" },
+  { key: "academy:a1", label: "German A1 · Ankunft", shortLabel: "CEFR A1", href: "/academy/a1" },
+  { key: "academy:a2", label: "German A2 · Alltag", shortLabel: "CEFR A2", href: "/academy/a2" },
+  { key: "academy:b1", label: "German B1 · Durchbruch", shortLabel: "CEFR B1", href: "/academy/b1" },
+  { key: "academy:b2", label: "German B2 · Karriere", shortLabel: "CEFR B2", href: "/academy/b2" },
+  { key: "academy:c1", label: "German C1 · Akademie", shortLabel: "CEFR C1", href: "/academy/c1" },
   { key: "stk:m_kurs", label: "Studienkolleg M-Kurs", shortLabel: "M-Kurs", href: "/studienkolleg" },
   { key: "stk:t_kurs", label: "Studienkolleg T-Kurs", shortLabel: "T-Kurs", href: "/studienkolleg" },
   { key: "stk:w_kurs", label: "Studienkolleg W-Kurs", shortLabel: "W-Kurs", href: "/studienkolleg" },
@@ -342,14 +639,73 @@ function countCompletedPrefix(ids: string[], prefix: string): number {
   return n;
 }
 
+function buildCefrLadderMilestones(): StudentMilestoneDefinition[] {
+  const xpByStep: Record<1 | 2 | 3 | 4, Record<MilestoneCefrLevel, number>> = {
+    1: { a1: 55, a2: 65, b1: 80, b2: 95, c1: 115 },
+    2: { a1: 90, a2: 105, b1: 125, b2: 145, c1: 175 },
+    3: { a1: 135, a2: 155, b1: 185, b2: 220, c1: 260 },
+    4: { a1: 200, a2: 230, b1: 280, b2: 330, c1: 400 },
+  };
+
+  const legacyMap: Partial<Record<string, string>> = {
+    "cefr-a1-tier-3": "lang-a1-sicher",
+    "cefr-a2-tier-3": "lang-a2-sicher",
+    "cefr-b1-tier-3": "lang-b1-sicher",
+    "cefr-b2-tier-3": "lang-b2-sicher",
+  };
+
+  const items: StudentMilestoneDefinition[] = [];
+  for (const ladder of CEFR_LEVEL_TIER_LADDERS) {
+    const masteryKey = `academy:${ladder.level}` as SubdivisionMasteryKey;
+    for (const stepMeta of ladder.steps) {
+      const deepHref =
+        stepMeta.step === 1
+          ? `/academy/${ladder.level}/01-vocabulary/core-deck`
+          : stepMeta.step === 2
+            ? `/academy/${ladder.level}/02-grammar`
+            : stepMeta.step === 3
+              ? `/academy/${ladder.level}/03-hoeren-lesen`
+              : `/exam/${ladder.level}/lesen`;
+
+      items.push({
+        id: stepMeta.milestoneId,
+        legacyAliasId: legacyMap[stepMeta.milestoneId],
+        category: "cefr_tiers",
+        cefrLevel: ladder.level,
+        tierStep: stepMeta.step,
+        levelThemeDe: `${ladder.upperLabel} · ${ladder.themeDe}`,
+        material: ladder.material,
+        title: `${ladder.upperLabel} · ${stepMeta.title}`,
+        description: `${stepMeta.subtitle} (Reach ${stepMeta.thresholdPct}% ${ladder.upperLabel} Mastery).`,
+        xpReward: xpByStep[stepMeta.step][ladder.level],
+        target: stepMeta.thresholdPct,
+        unitLabel: `% ${ladder.upperLabel} Mastery`,
+        ctaHref: deepHref,
+        ctaLabel: `Train ${ladder.upperLabel} (${stepMeta.title})`,
+        badgeCode: `${ladder.upperLabel}-T${stepMeta.step}`,
+        evaluateCurrent: (m) =>
+          Math.min(stepMeta.thresholdPct, m.subdivisionMastery[masteryKey] || 0),
+      });
+    }
+  }
+  return items;
+}
+
 /**
- * 32 Concrete Total Student Milestones across Language, Exams/Drills, and Germany Career.
+ * 48 Concrete Total Student Milestones:
+ *  - 20 Level-Specific CEFR Tier Medallions (A1 Ankunft, A2 Alltag, B1 Durchbruch, B2 Karriere, C1 Akademie)
+ *  - 8 Active Recall & Streak Habit Medallions
+ *  - 14 Exams, Hören Shadowing, Mistake-DNA & Studienkolleg Proctor Awards
+ *  - 6 Germany Career, DIN 5008 & Embassy Dossier Seals
  */
 export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
-  /* ══════════════════ PILLAR 1: LANGUAGE & ACTIVE RECALL (12) ══════════════════ */
+  ...buildCefrLadderMilestones(),
+
+  /* ══════════════════ PILLAR 2: ACTIVE RECALL & HABIT STREAKS (8) ══════════════════ */
   {
     id: "lang-diagnostic-first",
     category: "language",
+    material: "a1_copper",
     title: "60-Second Calibrator",
     description: "Complete your first Readiness & Mistake-DNA Diagnostic Snapshot.",
     xpReward: 40,
@@ -363,6 +719,8 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "lang-vocab-10",
     category: "language",
+    cefrLevel: "a1",
+    material: "a1_copper",
     title: "Wortschatz Starter",
     description: "Master 10 trilingual German flashcards with native de-DE audio.",
     xpReward: 50,
@@ -376,12 +734,14 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "lang-vocab-30",
     category: "language",
+    cefrLevel: "a2",
+    material: "a2_silver_emerald",
     title: "Core Deck Conqueror",
     description: "Master 30 unique flashcards across GTF trilingual vocabulary decks.",
     xpReward: 90,
     target: 30,
     unitLabel: "Flashcards",
-    ctaHref: "/academy/a1/01-vocabulary/core-deck",
+    ctaHref: "/academy/a2/01-vocabulary/core-deck",
     ctaLabel: "Train Vocabulary",
     badgeCode: "VOC-30",
     evaluateCurrent: (m) => Math.min(30, m.masteredFlashcardsCount),
@@ -389,32 +749,37 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "lang-vocab-75",
     category: "language",
+    cefrLevel: "b1",
+    material: "b1_berlin_gold",
     title: "Active Recall Builder",
     description: "Master 75 German flashcards spanning everyday, office, and exam contexts.",
     xpReward: 140,
     target: 75,
     unitLabel: "Flashcards",
-    ctaHref: "/academy/a2/01-vocabulary/core-deck",
-    ctaLabel: "Open A2 Deck",
+    ctaHref: "/academy/b1/01-vocabulary/core-deck",
+    ctaLabel: "Open B1 Deck",
     badgeCode: "VOC-75",
     evaluateCurrent: (m) => Math.min(75, m.masteredFlashcardsCount),
   },
   {
     id: "lang-vocab-150",
     category: "language",
-    title: "Wortschatz Titan",
-    description: "Master 150 German flashcards across CEFR A1–B2 and specialist tracks.",
-    xpReward: 250,
+    cefrLevel: "c1",
+    material: "c1_imperial_violet",
+    title: "Wortschatz Titan (A1–C1)",
+    description: "Master 150 German flashcards across CEFR A1–C1 and specialist tracks.",
+    xpReward: 260,
     target: 150,
     unitLabel: "Flashcards",
-    ctaHref: "/academy/b1/01-vocabulary/core-deck",
-    ctaLabel: "Open B1 Deck",
+    ctaHref: "/academy/c1/01-vocabulary/core-deck",
+    ctaLabel: "Open C1 Deck",
     badgeCode: "VOC-150",
     evaluateCurrent: (m) => Math.min(150, m.masteredFlashcardsCount),
   },
   {
     id: "lang-streak-3",
     category: "language",
+    material: "a2_silver_emerald",
     title: "3-Tage-Rhythmus",
     description: "Reach a 3-day active study streak and unlock your earned Streak Freeze.",
     xpReward: 60,
@@ -428,6 +793,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "lang-streak-7",
     category: "language",
+    material: "b1_berlin_gold",
     title: "Wochen-Disziplin",
     description: "Maintain a 7-day German learning streak without breaking momentum.",
     xpReward: 150,
@@ -441,6 +807,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "lang-streak-14",
     category: "language",
+    material: "c1_imperial_violet",
     title: "Berlin Momentum (14d)",
     description: "Achieve a 14-day study streak — institutional preparation consistency.",
     xpReward: 300,
@@ -451,63 +818,12 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
     badgeCode: "STR-14",
     evaluateCurrent: (m) => Math.min(14, Math.max(m.currentStreak, m.longestStreak)),
   },
-  {
-    id: "lang-a1-sicher",
-    category: "language",
-    title: "A1 Sicher (55%+)",
-    description: "Reach at least 55% Mastery ('Sicher' rank) across A1 subdivisions.",
-    xpReward: 120,
-    target: 55,
-    unitLabel: "% Mastery",
-    ctaHref: "/academy/a1",
-    ctaLabel: "Open A1 Folder",
-    badgeCode: "CEFR-A1",
-    evaluateCurrent: (m) => Math.min(55, m.subdivisionMastery["academy:a1"] || 0),
-  },
-  {
-    id: "lang-a2-sicher",
-    category: "language",
-    title: "A2 Sicher (55%+)",
-    description: "Reach at least 55% Mastery ('Sicher' rank) across A2 subdivisions.",
-    xpReward: 140,
-    target: 55,
-    unitLabel: "% Mastery",
-    ctaHref: "/academy/a2",
-    ctaLabel: "Open A2 Folder",
-    badgeCode: "CEFR-A2",
-    evaluateCurrent: (m) => Math.min(55, m.subdivisionMastery["academy:a2"] || 0),
-  },
-  {
-    id: "lang-b1-sicher",
-    category: "language",
-    title: "B1 Visa-Basis (55%+)",
-    description: "Reach at least 55% Mastery ('Sicher' rank) across B1 subdivisions.",
-    xpReward: 180,
-    target: 55,
-    unitLabel: "% Mastery",
-    ctaHref: "/academy/b1",
-    ctaLabel: "Open B1 Folder",
-    badgeCode: "CEFR-B1",
-    evaluateCurrent: (m) => Math.min(55, m.subdivisionMastery["academy:b1"] || 0),
-  },
-  {
-    id: "lang-b2-sicher",
-    category: "language",
-    title: "B2 122-Säulen-Profi (55%+)",
-    description: "Reach at least 55% Mastery ('Sicher' rank) across B2 subdivisions.",
-    xpReward: 220,
-    target: 55,
-    unitLabel: "% Mastery",
-    ctaHref: "/academy/b2",
-    ctaLabel: "Open B2 Folder",
-    badgeCode: "CEFR-B2",
-    evaluateCurrent: (m) => Math.min(55, m.subdivisionMastery["academy:b2"] || 0),
-  },
 
-  /* ══════════════════ PILLAR 2: EXAMS, LABS & DRILLS (14) ══════════════════ */
+  /* ══════════════════ PILLAR 3: EXAMS, LABS & DRILLS (14) ══════════════════ */
   {
     id: "drill-dna-first",
     category: "exams_drills",
+    material: "proctor_titanium",
     title: "Trap Hunter",
     description: "Complete your first SM-2 spaced-remediation review in Mistake-DNA.",
     xpReward: 45,
@@ -522,8 +838,9 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-dna-10",
     category: "exams_drills",
+    material: "proctor_titanium",
     title: "10 Traps Neutralized",
-    description: "Complete 10 SM-2 Mistake-DNA reviews across grammar & listening traps.",
+    description: "Complete 10 SM-2 Mistake-DNA reviews across A1–C1 grammar & listening traps.",
     xpReward: 100,
     target: 10,
     unitLabel: "SM-2 Reviews",
@@ -535,6 +852,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-dna-mastered-3",
     category: "exams_drills",
+    material: "b2_sapphire_platinum",
     title: "DNA Remediator",
     description: "Reach full SM-2 mastery on 3 recurring German error patterns.",
     xpReward: 160,
@@ -548,8 +866,9 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-dna-mastered-7",
     category: "exams_drills",
+    material: "c1_imperial_violet",
     title: "Zero-Trap Precision",
-    description: "Master 7 recurring Indian-learner trap patterns via SM-2 spacing.",
+    description: "Master 7 recurring Indian-learner trap patterns (including C1 Nominal/Konj. I).",
     xpReward: 260,
     target: 7,
     unitLabel: "Mastered Traps",
@@ -561,6 +880,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-hoeren-shadow-1",
     category: "exams_drills",
+    material: "a2_silver_emerald",
     title: "First Shadowing Take",
     description: "Complete 1 Hören Turn-Shadowing check or Cloze Dictation lab.",
     xpReward: 55,
@@ -578,12 +898,13 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-hoeren-shadow-5",
     category: "exams_drills",
+    material: "b1_berlin_gold",
     title: "Active Ear Specialist",
-    description: "Complete 5 Hören Turn-Shadowing or Cloze Dictation lab sessions.",
+    description: "Complete 5 natural-prosody Hören Shadowing or Cloze Dictation sessions.",
     xpReward: 140,
     target: 5,
     unitLabel: "Hören Labs",
-    ctaHref: "/academy/b1/03-hoeren-lesen",
+    ctaHref: "/academy/c1/03-hoeren-lesen",
     ctaLabel: "Train Listening",
     badgeCode: "HOR-05",
     evaluateCurrent: (m) =>
@@ -595,12 +916,13 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-workbook-3",
     category: "exams_drills",
+    material: "proctor_titanium",
     title: "Workbook Explorer",
     description: "Grade 3 interactive digital workbooks or reading/listening dossiers.",
     xpReward: 90,
     target: 3,
     unitLabel: "Workbooks",
-    ctaHref: "/academy/a1/03-hoeren-lesen",
+    ctaHref: "/academy/b1/03-hoeren-lesen",
     ctaLabel: "Open Workbooks",
     badgeCode: "WBK-03",
     evaluateCurrent: (m) => Math.min(3, m.counters.workbooksGraded || 0),
@@ -608,6 +930,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-stk-ctest-1",
     category: "exams_drills",
+    material: "proctor_titanium",
     title: "Aufnahme C-Test Debut",
     description: "Complete 1 university Studienkolleg half-word C-Test.",
     xpReward: 65,
@@ -628,6 +951,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-stk-ctest-6",
     category: "exams_drills",
+    material: "b2_sapphire_platinum",
     title: "All 6 University C-Tests",
     description: "Complete all 6 authentic TU Berlin, LMU, KIT & FU C-Test passages.",
     xpReward: 220,
@@ -642,6 +966,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-stk-math-6",
     category: "exams_drills",
+    material: "proctor_titanium",
     title: "Kopfrechnen Starter",
     description: "Solve 6 Ohne-Taschenrechner Studienkolleg Math Sprint problems.",
     xpReward: 80,
@@ -656,6 +981,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "drill-stk-math-18",
     category: "exams_drills",
+    material: "b2_sapphire_platinum",
     title: "Ohne-Taschenrechner Master",
     description: "Solve all 18 non-calculator Math Sprint tasks across T-, M- & W-Kurs.",
     xpReward: 240,
@@ -670,6 +996,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "exam-module-first",
     category: "exams_drills",
+    material: "b1_berlin_gold",
     title: "Exam Room Initiate",
     description: "Complete your first Goethe/telc Lesen, Hören, Schreiben, or Sprechen module.",
     xpReward: 75,
@@ -687,6 +1014,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "exam-ai-writing-speaking",
     category: "exams_drills",
+    material: "b2_sapphire_platinum",
     title: "AI Examiner Cleared",
     description: "Complete both an AI Schreiben evaluation and an AI Sprechen evaluation.",
     xpReward: 160,
@@ -702,6 +1030,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "exam-full-pass",
     category: "exams_drills",
+    material: "c1_imperial_violet",
     title: "Zertifikat Bestanden (≥60%)",
     description: "Pass a full 4-module Goethe/telc Modelltest scorecard (≥60% in every skill).",
     xpReward: 300,
@@ -713,10 +1042,11 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
     evaluateCurrent: (m) => Math.min(1, m.counters.examsPassed || 0),
   },
 
-  /* ══════════════════ PILLAR 3: GERMANY CAREER & VISA DOSSIER (6) ══════════════════ */
+  /* ══════════════════ PILLAR 4: GERMANY CAREER & VISA DOSSIER (6) ══════════════════ */
   {
     id: "career-pathway-selected",
     category: "germany_career",
+    material: "career_crimson_gold",
     title: "Pathway Locked In",
     description: "Verify your first statutory § 16b / § 16a / § 16d Germany dossier milestone.",
     xpReward: 50,
@@ -730,6 +1060,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "career-dossier-4",
     category: "germany_career",
+    material: "career_crimson_gold",
     title: "Halfway Embassy Dossier",
     description: "Verify 4 of 8 mandatory German regulatory & visa milestones.",
     xpReward: 120,
@@ -743,6 +1074,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "career-dossier-8",
     category: "germany_career",
+    material: "career_crimson_gold",
     title: "Full Visa Dossier Verified",
     description: "Complete all 8 mandatory regulatory & CSP embassy milestones for your track.",
     xpReward: 280,
@@ -756,6 +1088,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "career-din5008-pdf",
     category: "germany_career",
+    material: "b1_berlin_gold",
     title: "DIN 5008 Dossier Exported",
     description: "Generate & export your ATS-ready German Lebenslauf + Anschreiben DIN PDF.",
     xpReward: 150,
@@ -776,6 +1109,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "career-readiness-65",
     category: "germany_career",
+    material: "b2_sapphire_platinum",
     title: "Final Mile Candidate (65+)",
     description: "Reach 65 / 100 on the Unified Germany Pathway Readiness Score.",
     xpReward: 200,
@@ -789,6 +1123,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
   {
     id: "career-readiness-85",
     category: "germany_career",
+    material: "career_crimson_gold",
     title: "Berlin Visa-Filing Ready (85+)",
     description: "Reach 85 / 100 Unified Pathway Readiness — ready for employer & embassy filing.",
     xpReward: 350,
@@ -808,15 +1143,25 @@ export function evaluateAllMilestones(
   const persistedSet = new Set(persistedUnlockedIds);
   return STUDENT_MILESTONES.map((def) => {
     const rawCurrent = Math.max(0, Math.round(def.evaluateCurrent(snapshot)));
-    const unlocked = persistedSet.has(def.id) || rawCurrent >= def.target;
-    const current = unlocked ? Math.max(rawCurrent, def.target) : Math.min(rawCurrent, def.target);
+    const unlocked =
+      persistedSet.has(def.id) ||
+      Boolean(def.legacyAliasId && persistedSet.has(def.legacyAliasId)) ||
+      rawCurrent >= def.target;
+    const current = unlocked
+      ? Math.max(rawCurrent, def.target)
+      : Math.min(rawCurrent, def.target);
     const progressPct = Math.max(
       0,
       Math.min(100, Math.round((current / Math.max(1, def.target)) * 100)),
     );
     return {
       id: def.id,
+      legacyAliasId: def.legacyAliasId,
       category: def.category,
+      cefrLevel: def.cefrLevel,
+      tierStep: def.tierStep,
+      levelThemeDe: def.levelThemeDe,
+      material: def.material,
       title: def.title,
       description: def.description,
       xpReward: def.xpReward,
@@ -860,7 +1205,7 @@ const PRECISION_QUEST_POOL: readonly DailyQuestDefinition[] = [
     slot: "precision",
     metricKey: "mistake_reviews",
     title: "Neutralize 5 Grammar Traps",
-    subtitle: "Strengthen Nebensatz & Kasus accuracy",
+    subtitle: "Strengthen Nebensatz, Kasus & C1 style",
     target: 5,
     xpReward: 45,
     href: "/mistake-dna",
@@ -874,7 +1219,7 @@ const FLUENCY_QUEST_POOL: readonly DailyQuestDefinition[] = [
     slot: "fluency",
     metricKey: "flashcards_mastered",
     title: "Master 5 German Flashcards",
-    subtitle: "Active recall with native de-DE audio",
+    subtitle: "Active recall with natural de-DE prosody",
     target: 5,
     xpReward: 35,
     href: "/academy/b1/01-vocabulary/core-deck",
@@ -896,10 +1241,10 @@ const FLUENCY_QUEST_POOL: readonly DailyQuestDefinition[] = [
     slot: "fluency",
     metricKey: "flashcards_mastered",
     title: "Master 10 Vocabulary Cards",
-    subtitle: "Lock in articles, plurals & Hinglish cues",
+    subtitle: "Flip cards or run 4-Option Quiz (A–D)",
     target: 10,
     xpReward: 50,
-    href: "/academy/a2/01-vocabulary/core-deck",
+    href: "/academy/c1/01-vocabulary/core-deck",
     ctaLabel: "Open Deck",
   },
 ];
@@ -921,7 +1266,7 @@ const EXECUTION_QUEST_POOL: readonly DailyQuestDefinition[] = [
     slot: "execution",
     metricKey: "exam_or_workbooks",
     title: "Complete 1 Exam or Workbook",
-    subtitle: "Goethe/telc module or 122-Säulen dossier",
+    subtitle: "Goethe/telc A1–C1 module or lab dossier",
     target: 1,
     xpReward: 45,
     href: "/exam/b1/lesen",

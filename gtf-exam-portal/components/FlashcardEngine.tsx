@@ -17,7 +17,16 @@ import {
   Shuffle,
   Sparkles,
   Volume2,
+  XCircle,
 } from "lucide-react";
+import {
+  speakNaturalGermanBrowser,
+  type BrowserSpeechHandle,
+} from "@/lib/audio/german-prosody";
+import {
+  buildFlashcardQuizQuestions,
+  type FlashcardQuizQuestion,
+} from "@/lib/exam/shuffle-options";
 import { recordGamificationEvent } from "@/lib/gamification/store";
 import type { FlashcardDeckItem } from "@/lib/types";
 
@@ -112,6 +121,7 @@ export const TRACK_FLASHCARD_DECKS: Record<
   a2: { title: "A2 Office, Everyday & Perfekt Vocabulary", deck: OFFLINE_STARTER_DECK },
   b1: { title: "B1 Job Interview, Connectors & Grammar Phrases", deck: OFFLINE_STARTER_DECK },
   b2: { title: "B2 Academic Connectors, Nominal Style & § 81a", deck: OFFLINE_STARTER_DECK },
+  c1: { title: "C1 Hochschule, Nominalisierung & Wissenschaftssprache", deck: OFFLINE_STARTER_DECK },
   pflege: { title: "Pflege Station Handover (ISBAR) & Clinical Terms", deck: OFFLINE_STARTER_DECK },
   fachsprache_medizin: {
     title: "Fachsprache Medizin & Nursing Ward Handover",
@@ -133,6 +143,9 @@ function detectTrackPoolKey(title: string, trackHint?: string): string {
   }
   if (hint.includes("studienkolleg") || hint.includes("stk") || hint.includes("aufnahme")) {
     return "studienkolleg";
+  }
+  if (hint.includes("c1") || hint.includes("oberstufe") || hint.includes("hochschule") || hint.includes("konjunktiv i")) {
+    return "c1";
   }
   if (hint.includes("b2") || hint.includes("nominal") || hint.includes("passiversatz")) {
     return "b2";
@@ -327,6 +340,9 @@ function FlashcardEngineInner({
   );
 
   const [selectedDeckId, setSelectedDeckId] = useState<string>("core");
+  const [studyMode, setStudyMode] = useState<"flip" | "quiz">("flip");
+  const [quizSelections, setQuizSelections] = useState<Record<string, string>>({});
+  const [quizNonce, setQuizNonce] = useState<number>(0);
   const [shuffledOrder, setShuffledOrder] = useState<FlashcardDeckItem[] | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
@@ -336,8 +352,7 @@ function FlashcardEngineInner({
   const [ttsError, setTtsError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const ttsWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechHandleRef = useRef<BrowserSpeechHandle | null>(null);
   const recentCardIdsRef = useRef<string[]>([]);
 
   const activeOption = useMemo(
@@ -386,6 +401,7 @@ function FlashcardEngineInner({
     if (lastDeckIdentityRef.current !== activeDeckIdentity) {
       lastDeckIdentityRef.current = activeDeckIdentity;
       setShuffledOrder(null);
+      setQuizSelections({});
       setCurrentIndex(0);
       setIsFlipped(false);
       setTtsError(null);
@@ -393,8 +409,21 @@ function FlashcardEngineInner({
     }
   }, [activeDeckIdentity]);
 
+  const quizMapByCardId = useMemo(() => {
+    const items = buildFlashcardQuizQuestions(
+      allDeckCards,
+      `${activeDeckIdentity}::${quizNonce}`,
+    );
+    const map = new Map<string, FlashcardQuizQuestion>();
+    for (const q of items) {
+      map.set(q.cardId, q);
+    }
+    return map;
+  }, [allDeckCards, activeDeckIdentity, quizNonce]);
+
   const safeIndex = Math.min(currentIndex, Math.max(0, activeQueue.length - 1));
   const currentCard = activeQueue[safeIndex] || null;
+  const currentQuiz = currentCard ? quizMapByCardId.get(currentCard.id) || null : null;
 
   // Record recently viewed card IDs so next shuffle avoids repeating them first
   useEffect(() => {
@@ -403,16 +432,11 @@ function FlashcardEngineInner({
     recentCardIdsRef.current = [...prev, currentCard.id].slice(-4);
   }, [currentCard?.id]);
 
-  // Stop audio + watchdog when the card/deck changes or unmounts
+  // Stop audio + browser speech handle when the card/deck changes or unmounts
   useEffect(() => {
     return () => {
-      if (ttsWatchdogRef.current) clearTimeout(ttsWatchdogRef.current);
-      if (utteranceRef.current && typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {}
-        utteranceRef.current = null;
-      }
+      speechHandleRef.current?.cancel();
+      speechHandleRef.current = null;
       try {
         if (audioRef.current) {
           audioRef.current.pause();
@@ -527,8 +551,36 @@ function FlashcardEngineInner({
     if (e) e.stopPropagation();
     const freshOrder = fisherYatesShuffle(allDeckCards, recentCardIdsRef.current);
     setShuffledOrder(freshOrder);
+    setQuizSelections({});
+    setQuizNonce((n) => n + 1);
     setCurrentIndex(0);
     setIsFlipped(false);
+  };
+
+  const handleSelectQuizOption = (cardId: string, optionId: string, correctId: string) => {
+    if (quizSelections[cardId]) return;
+    setQuizSelections((prev) => ({ ...prev, [cardId]: optionId }));
+    if (optionId === correctId && !masteredIds[cardId]) {
+      const updated = { ...masteredIds, [cardId]: true };
+      setMasteredIds(updated);
+      writeLocalMasteredIds(updated);
+      const activeAllIds = Object.keys(updated).filter((id) => updated[id]);
+      onToggleMasteredCard?.(cardId, activeAllIds);
+      void recordGamificationEvent(undefined, {
+        type: "flashcard_mastered",
+        cardId,
+        level: resolvedTrackKey,
+      });
+      const newMasteredCount = allDeckCards.filter((c) => Boolean(updated[c.id])).length;
+      if (newMasteredCount === allDeckCards.length) {
+        void recordGamificationEvent(undefined, {
+          type: "flashcard_deck_completed",
+          deckTitle: activeOption?.title || title,
+          level: resolvedTrackKey,
+        });
+        onCompleteDeck?.();
+      }
+    }
   };
 
   const handleResetDeck = (e?: React.MouseEvent) => {
@@ -567,81 +619,37 @@ function FlashcardEngineInner({
     router.push(fallbackHref);
   };
 
-  // Browser Web-Speech Synthesis fallback (SpeechSynthesisUtterance)
+  // Browser Web-Speech Synthesis fallback with CEFR prosody & natural sentence pauses
   const speakWithBrowserTts = (text: string) => {
     if (!text) {
       setSpeaking(false);
       return;
     }
-    if (
-      typeof window !== "undefined" &&
-      "speechSynthesis" in window &&
-      typeof SpeechSynthesisUtterance !== "undefined"
-    ) {
-      try {
-        const synth = window.speechSynthesis;
-        if (ttsWatchdogRef.current) clearTimeout(ttsWatchdogRef.current);
-        if (synth.speaking || synth.pending) {
-          synth.cancel();
-        }
-        synth.resume();
-        setTtsError(null);
-
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = "de-DE";
-        utterance.rate = 0.9;
-        utterance.pitch = 1;
-        utterance.volume = 1;
-
-        try {
-          const norm = (l: string) => l.replace("_", "-").toLowerCase();
-          const voices = synth.getVoices();
-          const deVoice =
-            voices.find((v) => norm(v.lang) === "de-de" && v.localService) ||
-            voices.find((v) => norm(v.lang) === "de-de") ||
-            voices.find((v) => norm(v.lang).startsWith("de"));
-          if (deVoice) utterance.voice = deVoice;
-        } catch {}
-
-        utterance.onstart = () => {
-          if (ttsWatchdogRef.current) clearTimeout(ttsWatchdogRef.current);
-          setSpeaking(true);
-        };
-
-        utterance.onend = () => {
-          setSpeaking(false);
-          utteranceRef.current = null;
-        };
-
-        utterance.onerror = (ev) => {
-          setSpeaking(false);
-          utteranceRef.current = null;
-          if (ev.error !== "interrupted" && ev.error !== "canceled") {
-            setTtsError("Audio playback error on this device.");
-          }
-        };
-
-        utteranceRef.current = utterance;
-        synth.speak(utterance);
-        setSpeaking(true);
-
-        ttsWatchdogRef.current = setTimeout(() => {
-          synth.cancel();
-          utteranceRef.current = null;
-          setSpeaking(false);
-        }, 5000);
-
-        return;
-      } catch (err) {
-        console.warn("[FlashcardEngine] speechSynthesis.speak failed:", err);
-      }
+    speechHandleRef.current?.cancel();
+    setTtsError(null);
+    const handle = speakNaturalGermanBrowser({
+      text,
+      level: resolvedTrackKey,
+      onStart: () => setSpeaking(true),
+      onEnd: () => {
+        setSpeaking(false);
+        speechHandleRef.current = null;
+      },
+      onError: (msg) => {
+        setSpeaking(false);
+        speechHandleRef.current = null;
+        if (msg) setTtsError(msg);
+      },
+    });
+    if (!handle) {
+      setSpeaking(false);
+      setTtsError("Audio playback is not supported on this browser.");
+      return;
     }
-
-    setSpeaking(false);
-    setTtsError("Audio playback is not supported on this browser.");
+    speechHandleRef.current = handle;
   };
 
-  // Bulletproof handleListen: Real MP3 Audio -> Native Edge Audio Stream -> Web-Speech Fallback
+  // Bulletproof handleListen: Real MP3 Audio -> Cloud Neural2/Journey TTS -> Natural Browser Prosody
   const handleListen = (e?: React.MouseEvent, customText?: string) => {
     if (e) e.stopPropagation();
     if (!isMounted || !currentCard) return;
@@ -658,7 +666,7 @@ function FlashcardEngineInner({
     const audioUrl =
       !customText && currentCard.audioUrl?.trim()
         ? currentCard.audioUrl.trim()
-        : `/api/tts?text=${encodeURIComponent(spokenText)}`;
+        : `/api/tts?text=${encodeURIComponent(spokenText)}&level=${encodeURIComponent(resolvedTrackKey)}`;
 
     const el = audioRef.current;
     if (el) {
@@ -741,6 +749,42 @@ function FlashcardEngineInner({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {/* Study Mode Toggle: Flip Cards vs Shuffled 4-Option Quiz (A–D) */}
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setStudyMode("flip");
+              }}
+              className={`relative z-20 cursor-pointer inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                studyMode === "flip"
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              <span>Flip Cards</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setStudyMode("quiz");
+                setHideMastered(false);
+                setIsFlipped(false);
+              }}
+              className={`relative z-20 cursor-pointer inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                studyMode === "quiz"
+                  ? "bg-[#0F4C81] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Quiz (A–D)</span>
+            </button>
+          </div>
+
           {/* Smart Filter Toggle Chips: Active Queue (Unmastered) vs Review All (30) */}
           <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
             <button
@@ -921,6 +965,110 @@ function FlashcardEngineInner({
           <p className="text-xs text-slate-500">
             <span>Diese Lektion enthält aktuell noch keine Vokabelkarten.</span>
           </p>
+        </div>
+      ) : studyMode === "quiz" && currentQuiz ? (
+        <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 sm:p-8 space-y-5 shadow-sm text-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#0F4C81]">
+              ACTIVE RECALL QUIZ · {(currentQuiz.category || "WORTSCHATZ").toUpperCase()}
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700">
+                Question {safeIndex + 1} of {activeQueue.length}
+              </span>
+              <button
+                type="button"
+                onClick={(e) => handleListen(e)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-white hover:bg-slate-800 transition cursor-pointer"
+              >
+                <Volume2 className={`h-3.5 w-3.5 ${speaking ? "animate-pulse" : ""}`} />
+                <span>{speaking ? "Speaking…" : "Listen"}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+              Select the exact English meaning:
+            </p>
+            <p className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              {currentQuiz.germanPrompt}
+            </p>
+            {currentQuiz.exampleDe && (
+              <p className="text-xs sm:text-sm text-slate-600 italic">
+                „{currentQuiz.exampleDe}“
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {currentQuiz.options.map((opt) => {
+              const picked = quizSelections[currentCard.id];
+              const isSelected = picked === opt.id;
+              const isCorrectOpt = opt.id === currentQuiz.correctId;
+              const showFeedback = Boolean(picked);
+
+              let cls =
+                "border-slate-200 bg-slate-50/70 text-slate-800 hover:border-slate-300 hover:bg-white";
+              if (showFeedback) {
+                if (isCorrectOpt) {
+                  cls = "border-emerald-500 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-400";
+                } else if (isSelected) {
+                  cls = "border-rose-400 bg-rose-50 text-rose-950";
+                } else {
+                  cls = "border-slate-200 bg-white/60 text-slate-500";
+                }
+              }
+
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={showFeedback}
+                  onClick={() =>
+                    handleSelectQuizOption(currentCard.id, opt.id, currentQuiz.correctId)
+                  }
+                  className={`flex min-h-[52px] items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-xs sm:text-sm font-semibold transition cursor-pointer disabled:cursor-default ${cls}`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-current/25 bg-white/80 text-[11px] font-extrabold uppercase">
+                      {opt.id}
+                    </span>
+                    <span>{opt.text}</span>
+                  </span>
+                  {showFeedback && isCorrectOpt && (
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                  )}
+                  {showFeedback && isSelected && !isCorrectOpt && (
+                    <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {quizSelections[currentCard.id] && (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-xs sm:text-sm">
+              {currentQuiz.hindiCue && (
+                <p className="font-semibold text-amber-900">{currentQuiz.hindiCue}</p>
+              )}
+              {currentQuiz.grammarTip && (
+                <p className="text-slate-700">
+                  <strong className="text-emerald-800">Tip:</strong> {currentQuiz.grammarTip}
+                </p>
+              )}
+              <div className="pt-1 flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-white hover:bg-slate-800 transition cursor-pointer"
+                >
+                  <span>Next Question</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { isLevel } from "@/lib/config";
+import { shuffleQuestionBankObject } from "@/lib/exam/shuffle-options";
 import { requireVerifiedSession } from "@/lib/server/auth-session";
 import {
   getServerExamTest,
@@ -65,9 +66,10 @@ export async function GET(req: Request) {
     if (fs.existsSync(bankFile)) {
       try {
         const bankData = JSON.parse(fs.readFileSync(bankFile, "utf8"));
+        const shuffledBank = shuffleQuestionBankObject(bankData, safeName);
         return NextResponse.json({
           success: true,
-          bank: stripAnswersRecursively(bankData),
+          bank: stripAnswersRecursively(shuffledBank),
         });
       } catch {
         // fall through
@@ -99,11 +101,17 @@ export async function GET(req: Request) {
     const pfFile = path.join(process.cwd(), "data", "question_banks", "pflege_b1_b2.json");
 
     if (fs.existsSync(qbFile)) {
-      modularBank = stripAnswersRecursively(JSON.parse(fs.readFileSync(qbFile, "utf8")));
+      modularBank = stripAnswersRecursively(
+        shuffleQuestionBankObject(JSON.parse(fs.readFileSync(qbFile, "utf8")), `daf_${level}`),
+      );
     } else if (fs.existsSync(stkFile)) {
-      modularBank = stripAnswersRecursively(JSON.parse(fs.readFileSync(stkFile, "utf8")));
+      modularBank = stripAnswersRecursively(
+        shuffleQuestionBankObject(JSON.parse(fs.readFileSync(stkFile, "utf8")), `stk_${level}`),
+      );
     } else if (level.includes("pflege") && fs.existsSync(pfFile)) {
-      modularBank = stripAnswersRecursively(JSON.parse(fs.readFileSync(pfFile, "utf8")));
+      modularBank = stripAnswersRecursively(
+        shuffleQuestionBankObject(JSON.parse(fs.readFileSync(pfFile, "utf8")), "pflege_b1_b2"),
+      );
     }
 
     return NextResponse.json({
