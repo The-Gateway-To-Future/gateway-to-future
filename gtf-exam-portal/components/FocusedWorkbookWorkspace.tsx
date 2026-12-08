@@ -1,7 +1,8 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Ban,
@@ -10,6 +11,7 @@ import {
   ChevronRight,
   ExternalLink,
   Headphones,
+  LocateFixed,
   Lock,
   RefreshCw,
   Sparkles,
@@ -32,6 +34,10 @@ import { recordMistakeOccurrences } from "@/lib/mistake-dna/store";
 import { classifyMistakeCodes } from "@/lib/mistake-dna/taxonomy";
 import { useIsNativeApp } from "@/lib/use-native-platform";
 import Link from "next/link";
+import {
+  findMatchingParagraphIndex,
+  splitPassageParagraphs,
+} from "@/lib/reading-highlight";
 import type { WorkbookClientView, WorkbookContentType } from "@/lib/types";
 import { getComingSoonMeta } from "@/lib/coming-soon";
 
@@ -151,6 +157,7 @@ function FocusedWorkbookWorkspaceInner({
   nextTopicLabel,
   onWorkbookLoaded,
 }: FocusedWorkbookWorkspaceProps) {
+  const router = useRouter();
   const [isMounted, setIsMounted] = useState(false);
   const { user } = useAuth();
   const { isNative, ready: nativeReady } = useIsNativeApp();
@@ -170,6 +177,14 @@ function FocusedWorkbookWorkspaceInner({
 
   const [activeAudioSrc, setActiveAudioSrc] = useState<string>("");
   const [audioError, setAudioError] = useState(false);
+  const [activeFocusQ, setActiveFocusQ] = useState<{
+    id: string;
+    prompt: string;
+    optionTexts: string[];
+  } | null>(null);
+  const [autoFocusPassage, setAutoFocusPassage] = useState(true);
+  const paraRefs = useRef<Record<number, HTMLParagraphElement | null>>({});
+  const hasUserNavigatedRef = useRef(false);
 
   // Keep unstable callback / hint props in refs so parent re-renders NEVER trigger infinite refetch loops
   const onWorkbookLoadedRef = useRef(onWorkbookLoaded);
@@ -211,6 +226,8 @@ function FocusedWorkbookWorkspaceInner({
     setError(null);
     setActiveAudioSrc("");
     setAudioError(false);
+    setActiveFocusQ(null);
+    hasUserNavigatedRef.current = false;
     setLoading(true);
   }, [workbookId, levelHint, moduleHint]);
 
@@ -596,6 +613,62 @@ function FocusedWorkbookWorkspaceInner({
   const handleAudioError = () => {
     setAudioError(true);
   };
+
+  const passageParagraphs = useMemo(
+    () => splitPassageParagraphs(workbook?.readingPassage || ""),
+    [workbook?.readingPassage],
+  );
+
+  const highlightedParaIdx = useMemo(() => {
+    if (!autoFocusPassage || !activeFocusQ || passageParagraphs.length <= 1) {
+      return null;
+    }
+    return findMatchingParagraphIndex(
+      passageParagraphs,
+      activeFocusQ.prompt,
+      activeFocusQ.optionTexts,
+    );
+  }, [autoFocusPassage, activeFocusQ, passageParagraphs]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !hasUserNavigatedRef.current) return;
+    if (highlightedParaIdx === null) return;
+    const targetEl = paraRefs.current[highlightedParaIdx];
+    if (!targetEl) return;
+
+    const rect = targetEl.getBoundingClientRect();
+    const outOfView = rect.top < 88 || rect.bottom > window.innerHeight - 88;
+    if (!outOfView) return;
+
+    const prefersReduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    targetEl.scrollIntoView({
+      behavior: prefersReduced ? "auto" : "smooth",
+      block: "center",
+    });
+  }, [highlightedParaIdx, activeFocusQ?.id]);
+
+  const handleStageQuestionChange = useCallback(
+    (q: FocusStageQuestion | null, idx: number) => {
+      if (idx > 0) {
+        hasUserNavigatedRef.current = true;
+      }
+      if (!q) {
+        setActiveFocusQ(null);
+        return;
+      }
+      setActiveFocusQ((prev) => {
+        if (prev?.id === q.id) return prev;
+        return {
+          id: q.id,
+          prompt: q.prompt,
+          optionTexts: (q.options || []).map((o) => o.text),
+        };
+      });
+    },
+    [],
+  );
 
   if (!isMounted) {
     return null;
@@ -1040,7 +1113,7 @@ function FocusedWorkbookWorkspaceInner({
             ) : (
               showReadingSection && (
                 <div key={`wb-reading-${workbook.id}`} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <div className="flex items-center gap-2">
                       <BookOpen className="h-4 w-4 text-slate-700" />
                       <span key={`reading-heading-${effectiveContentType}`} className="text-xs font-bold uppercase tracking-wider text-slate-800">
@@ -1053,17 +1126,61 @@ function FocusedWorkbookWorkspaceInner({
                           : "Hörverstehen — Aufgabenkontext"}
                       </span>
                     </div>
-                    <span key={`reading-badge-${effectiveContentType}`} className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
-                      {effectiveContentType.replace("_", " ").toUpperCase()}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {passageParagraphs.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setAutoFocusPassage((v) => !v)}
+                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                            autoFocusPassage
+                              ? "border-amber-300 bg-amber-50 text-amber-900"
+                              : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          <LocateFixed className="h-3.5 w-3.5" />
+                          <span>Auto-Focus Passage</span>
+                        </button>
+                      )}
+                      <span key={`reading-badge-${effectiveContentType}`} className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                        {effectiveContentType.replace("_", " ").toUpperCase()}
+                      </span>
+                    </div>
                   </div>
 
                   {workbook.readingPassage ? (
-                    <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line font-normal german-reading overflow-x-auto">
-                      <span key={`reading-passage-${workbook.id}`}>
-                        {isStk ? <MathText text={workbook.readingPassage} /> : workbook.readingPassage}
-                      </span>
-                    </div>
+                    passageParagraphs.length > 1 ? (
+                      <div className="space-y-3.5 text-sm text-slate-700 leading-relaxed font-normal german-reading overflow-x-auto">
+                        {passageParagraphs.map((para, i) => {
+                          const isMatched = highlightedParaIdx === i;
+                          return (
+                            <p
+                              key={`wb-para-${workbook.id}-${i}`}
+                              ref={(el) => {
+                                paraRefs.current[i] = el;
+                              }}
+                              className={
+                                isMatched
+                                  ? "rounded-xl border-l-4 border-amber-400 bg-amber-50/75 px-3.5 py-2.5 text-slate-950 transition-colors"
+                                  : "transition-colors"
+                              }
+                            >
+                              {isMatched && (
+                                <span className="mb-1 inline-flex items-center gap-1 rounded-md bg-amber-200/80 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-950 mr-2">
+                                  Focused Passage
+                                </span>
+                              )}
+                              {isStk ? <MathText text={para} /> : para}
+                            </p>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line font-normal german-reading overflow-x-auto">
+                        <span key={`reading-passage-${workbook.id}`}>
+                          {isStk ? <MathText text={workbook.readingPassage} /> : workbook.readingPassage}
+                        </span>
+                      </div>
+                    )
                   ) : (
                     <div key={`reading-fallback-${workbook.id}`} className="space-y-2 text-sm text-slate-600 leading-relaxed">
                       <p className="font-semibold text-slate-800">
@@ -1140,9 +1257,35 @@ function FocusedWorkbookWorkspaceInner({
                       onCheckQuestion={handleCheckSingleQuestion}
                       instantCheck={true}
                       enableMath={isStk}
+                      showHints={isStk}
+                      showSummaryOnFinish={true}
+                      summaryTitle={`${workbook.title} — Complete`}
+                      summaryNextLabel={
+                        nextTopicHref
+                          ? nextTopicLabel || "Continue to Next Lesson"
+                          : "Finish & Score Lesson"
+                      }
+                      onActiveQuestionChange={handleStageQuestionChange}
+                      onSummaryReached={() => {
+                        void handleGrade();
+                      }}
+                      onRetryStage={() => {
+                        setAnswers({});
+                        setItemFeedbackById({});
+                        setGraded(null);
+                        try {
+                          localStorage.removeItem(storageKey);
+                        } catch {
+                          // ignore
+                        }
+                      }}
                       umlauts={MINI_UMLAUTS}
                       onFinishStage={() => {
-                        void handleGrade();
+                        if (nextTopicHref) {
+                          router.push(nextTopicHref);
+                        } else {
+                          void handleGrade();
+                        }
                       }}
                       finishLabel={grading ? "Scoring Lesson…" : "Finish & Score Lesson"}
                     />

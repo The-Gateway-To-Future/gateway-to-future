@@ -14,7 +14,13 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
+import {
+  FocusQuestionStage,
+  type FocusStageFeedback,
+  type FocusStageQuestion,
+} from "@/components/FocusQuestionStage";
 import { MathText } from "@/components/MathText";
+import { buildMathStepHints } from "@/lib/math-step-hints";
 import { useAuth } from "@/lib/auth-context";
 import { resolveProgressUid } from "@/lib/firebase/progress";
 import { recordGamificationEvent } from "@/lib/gamification/store";
@@ -285,6 +291,7 @@ export function StudienkollegDrillsWorkspace() {
   /* ── Ohne-Taschenrechner Math Sprint State ── */
   const [mathTrackFilter, setMathTrackFilter] = useState<"all" | "t_kurs" | "m_kurs" | "w_kurs">("all");
   const [mathAnswers, setMathAnswers] = useState<Record<string, string>>({});
+  const [mathFeedbackById, setMathFeedbackById] = useState<Record<string, FocusStageFeedback>>({});
   const [mathGraded, setMathGraded] = useState(false);
   const [mathSprintActive, setMathSprintActive] = useState(false);
   const [mathSecondsLeft, setMathSecondsLeft] = useState(600);
@@ -296,6 +303,44 @@ export function StudienkollegDrillsWorkspace() {
         : STUDIENKOLLEG_MATH_SPRINT.filter((q) => q.track === mathTrackFilter),
     [mathTrackFilter],
   );
+
+  const buildMathFeedback = (
+    q: (typeof STUDIENKOLLEG_MATH_SPRINT)[number],
+    given: string,
+  ): FocusStageFeedback => {
+    const isCorrect = isStkMathAnswerCorrect(given || "", q);
+    const explanationLines = [
+      `Rechenweg (Ohne Taschenrechner):`,
+      ...q.stepsLatex,
+      `Mental Shortcut: ${q.mentalShortcutHinglish}`,
+    ];
+    return {
+      isCorrect,
+      correctText: q.displayAnswer,
+      givenText: given || "",
+      explanation: explanationLines.join("\n"),
+    };
+  };
+
+  const gradeAllMathSprint = () => {
+    const nextFb: Record<string, FocusStageFeedback> = {};
+    const solvedIds: string[] = [];
+    for (const q of visibleMathQuestions) {
+      const given = mathAnswers[q.id] || "";
+      const fb = buildMathFeedback(q, given);
+      nextFb[q.id] = fb;
+      if (fb.isCorrect) solvedIds.push(q.id);
+    }
+    setMathFeedbackById(nextFb);
+    setMathGraded(true);
+    const pct = Math.round((solvedIds.length / Math.max(1, visibleMathQuestions.length)) * 100);
+    void recordGamificationEvent(resolveProgressUid(user), {
+      type: "stk_math_sprint",
+      solvedQuestionIds: solvedIds,
+      track: mathTrackFilter,
+      percent: pct,
+    });
+  };
 
   useEffect(() => {
     if (!mathSprintActive || mathGraded) return;
@@ -311,6 +356,20 @@ export function StudienkollegDrillsWorkspace() {
     return () => window.clearInterval(id);
   }, [mathSprintActive, mathGraded]);
 
+  useEffect(() => {
+    if (!mathGraded) return;
+    setMathFeedbackById((prev) => {
+      if (Object.keys(prev).length >= visibleMathQuestions.length) return prev;
+      const next: Record<string, FocusStageFeedback> = { ...prev };
+      for (const q of visibleMathQuestions) {
+        if (!next[q.id]) {
+          next[q.id] = buildMathFeedback(q, mathAnswers[q.id] || "");
+        }
+      }
+      return next;
+    });
+  }, [mathGraded, visibleMathQuestions, mathAnswers]);
+
   const mathScore = useMemo(() => {
     let correct = 0;
     for (const q of visibleMathQuestions) {
@@ -319,6 +378,27 @@ export function StudienkollegDrillsWorkspace() {
     const percent = Math.round((correct / Math.max(1, visibleMathQuestions.length)) * 100);
     return { correct, total: visibleMathQuestions.length, percent, passed: percent >= 60 };
   }, [visibleMathQuestions, mathAnswers]);
+
+  const mathFocusQuestions = useMemo(
+    (): FocusStageQuestion[] =>
+      visibleMathQuestions.map((q) => ({
+        id: q.id,
+        label: q.topic,
+        topic: q.topic,
+        prompt: q.promptLatex,
+        kind: "text",
+        placeholder: q.placeholder,
+        badge: q.track.replace("_", "-").toUpperCase(),
+        hints: buildMathStepHints({
+          prompt: q.promptLatex,
+          topic: q.topic,
+          explicitStepsLatex: q.stepsLatex,
+          mentalShortcut: q.mentalShortcutHinglish,
+          displayAnswer: q.displayAnswer,
+        }),
+      })),
+    [visibleMathQuestions],
+  );
 
   return (
     <section className="mx-auto max-w-6xl px-4 sm:px-8 pb-12 space-y-5 sm:space-y-6">
@@ -590,6 +670,7 @@ export function StudienkollegDrillsWorkspace() {
                   type="button"
                   onClick={() => {
                     setMathTrackFilter(tr);
+                    setMathFeedbackById({});
                     setMathGraded(false);
                   }}
                   className={`min-h-[44px] rounded-xl px-3.5 py-2 text-[11px] font-bold uppercase transition cursor-pointer ${
@@ -621,80 +702,48 @@ export function StudienkollegDrillsWorkspace() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left: Timed Math Sprint Questions */}
-            <div className="lg:col-span-7 space-y-3">
-              {visibleMathQuestions.map((q, idx) => {
-                const given = mathAnswers[q.id] || "";
-                const isRight = mathGraded && isStkMathAnswerCorrect(given, q);
-                const isWrong = mathGraded && !isRight;
-                return (
-                  <div
-                    key={q.id}
-                    className={`rounded-2xl border p-4 sm:p-5 space-y-3 shadow-2xs transition ${
-                      isRight
-                        ? "border-emerald-300 bg-emerald-50/40"
-                        : isWrong
-                          ? "border-amber-300 bg-amber-50/40"
-                          : "border-slate-200 bg-white"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
-                        Aufgabe {idx + 1} · {q.track.replace("_", "-").toUpperCase()} · {q.topic}
-                      </span>
-                      {mathGraded && (
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            isRight
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-rose-100 text-rose-800"
-                          }`}
-                        >
-                          {isRight ? "Richtig ✓" : "Überprüfen"}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="text-sm sm:text-base font-bold text-slate-900 overflow-x-auto">
-                      <MathText text={q.promptLatex} />
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3">
-                      <input
-                        type="text"
-                        disabled={mathGraded}
-                        value={given}
-                        onChange={(e) =>
-                          setMathAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                        }
-                        placeholder={q.placeholder}
-                        className="w-44 h-10 rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none disabled:bg-slate-100"
-                      />
-                      {mathGraded && (
-                        <span className="text-xs font-bold text-emerald-700">
-                          Lösung: <MathText text={q.displayAnswer} />
-                        </span>
-                      )}
-                    </div>
-
-                    {mathGraded && (
-                      <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs space-y-1.5">
-                        <p className="font-bold text-slate-900">Rechenweg (Ohne Taschenrechner):</p>
-                        <ul className="list-disc pl-4 space-y-1 text-slate-700">
-                          {q.stepsLatex.map((st, sIdx) => (
-                            <li key={sIdx} className="overflow-x-auto">
-                              <MathText text={st} />
-                            </li>
-                          ))}
-                        </ul>
-                        <p className="text-[#0f4c81] font-medium pt-1">
-                          <strong>Hinglish Shortcut:</strong> {q.mentalShortcutHinglish}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+            {/* Left: Interactive Math Focus Stage + Step Hints */}
+            <div className="lg:col-span-7 space-y-4">
+              <FocusQuestionStage
+                stageKey={`stk-math-${mathTrackFilter}-${mathSprintActive ? "timed" : "practice"}`}
+                eyebrow={
+                  mathSprintActive
+                    ? "TIMED SPRINT · NO CALCULATOR"
+                    : "MATH FOCUS STAGE · NO CALCULATOR"
+                }
+                questions={mathFocusQuestions}
+                answers={mathAnswers}
+                onSelectAnswer={(qId, val) =>
+                  setMathAnswers((prev) => ({ ...prev, [qId]: val }))
+                }
+                feedbackById={mathFeedbackById}
+                onCheckQuestion={(qId, val) => {
+                  const q = visibleMathQuestions.find((it) => it.id === qId);
+                  if (!q) return;
+                  setMathFeedbackById((prev) => ({
+                    ...prev,
+                    [qId]: buildMathFeedback(q, val),
+                  }));
+                }}
+                instantCheck={!mathSprintActive}
+                enableMath={true}
+                showHints={!mathSprintActive}
+                showSummaryOnFinish={!mathSprintActive}
+                summaryTitle="Studienkolleg Math Sprint Complete"
+                summaryNextLabel="Save Sprint Score"
+                umlauts={["-", "/", "√", "π", "²", "±"]}
+                quickKeysLabel="Math Symbols:"
+                disabled={mathGraded}
+                onSummaryReached={gradeAllMathSprint}
+                onFinishStage={gradeAllMathSprint}
+                onRetryStage={() => {
+                  setMathAnswers({});
+                  setMathFeedbackById({});
+                  setMathGraded(false);
+                  setMathSecondsLeft(600);
+                }}
+                finishLabel={mathSprintActive ? "Sprint auswerten" : "Complete Math Sprint"}
+              />
 
               {/* Grade / Reset Bar */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -720,10 +769,11 @@ export function StudienkollegDrillsWorkspace() {
                     type="button"
                     onClick={() => {
                       setMathAnswers({});
+                      setMathFeedbackById({});
                       setMathGraded(false);
                       setMathSecondsLeft(600);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Reset</span>
@@ -731,19 +781,8 @@ export function StudienkollegDrillsWorkspace() {
                   {!mathGraded && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setMathGraded(true);
-                        const solvedIds = visibleMathQuestions
-                          .filter((q) => isStkMathAnswerCorrect(mathAnswers[q.id] || "", q))
-                          .map((q) => q.id);
-                        void recordGamificationEvent(resolveProgressUid(user), {
-                          type: "stk_math_sprint",
-                          solvedQuestionIds: solvedIds,
-                          track: mathTrackFilter,
-                          percent: mathScore.percent,
-                        });
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition cursor-pointer"
+                      onClick={gradeAllMathSprint}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition cursor-pointer"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       <span>Sprint auswerten</span>

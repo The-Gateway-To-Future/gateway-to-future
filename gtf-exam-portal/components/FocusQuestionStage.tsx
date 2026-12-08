@@ -7,17 +7,21 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Award,
   CheckCircle2,
+  ChevronRight,
   Flame,
   LayoutGrid,
   Lightbulb,
   Loader2,
+  RotateCcw,
   Send,
   Sparkles,
   Target,
   XCircle,
 } from "lucide-react";
 import { buildTutorBreakdown } from "@/lib/tutor-explanation";
+import { buildMathStepHints } from "@/lib/math-step-hints";
 
 const MathText = dynamic(
   () => import("@/components/MathText").then((m) => m.MathText),
@@ -36,6 +40,9 @@ export interface FocusStageQuestion {
   kind: "mcq" | "richtig_falsch" | "text";
   options?: FocusStageOption[];
   badge?: string;
+  placeholder?: string;
+  topic?: string;
+  hints?: string[];
 }
 
 export interface FocusStageFeedback {
@@ -44,6 +51,13 @@ export interface FocusStageFeedback {
   correctText: string;
   givenText?: string | null;
   explanation?: string;
+}
+
+export interface FocusStageSummaryStats {
+  correct: number;
+  total: number;
+  percent: number;
+  bestStreak: number;
 }
 
 export interface FocusQuestionStageProps {
@@ -58,6 +72,14 @@ export interface FocusQuestionStageProps {
   instantCheck?: boolean;
   enableMath?: boolean;
   umlauts?: readonly string[];
+  quickKeysLabel?: string;
+  showHints?: boolean;
+  showSummaryOnFinish?: boolean;
+  summaryTitle?: string;
+  summaryNextLabel?: string;
+  onActiveQuestionChange?: (question: FocusStageQuestion | null, index: number) => void;
+  onSummaryReached?: (stats: FocusStageSummaryStats) => void;
+  onRetryStage?: () => void;
   onFinishStage?: () => void;
   finishLabel?: string;
   /** Optional strict-mode lock (e.g. expired exam timer). */
@@ -76,6 +98,14 @@ export function FocusQuestionStage({
   instantCheck = true,
   enableMath = false,
   umlauts = ["ä", "ö", "ü", "ß"],
+  quickKeysLabel = "Quick Umlauts:",
+  showHints,
+  showSummaryOnFinish,
+  summaryTitle,
+  summaryNextLabel,
+  onActiveQuestionChange,
+  onSummaryReached,
+  onRetryStage,
   onFinishStage,
   finishLabel = "Finish & View Score",
   disabled = false,
@@ -86,17 +116,36 @@ export function FocusQuestionStage({
     [questions],
   );
 
+  const effectiveShowHints = showHints ?? (instantCheck && enableMath);
+  const effectiveShowSummary = showSummaryOnFinish ?? instantCheck;
+
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [viewMode, setViewMode] = useState<"focus" | "overview">("focus");
+  const [viewMode, setViewMode] = useState<"focus" | "overview" | "summary">("focus");
   const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [revealedHintsById, setRevealedHintsById] = useState<Record<string, number>>({});
   const countedFeedbackRef = React.useRef<Record<string, boolean>>({});
+  const summaryFiredRef = React.useRef(false);
+  const onActiveQuestionChangeRef = React.useRef(onActiveQuestionChange);
+  const onSummaryReachedRef = React.useRef(onSummaryReached);
+
+  useEffect(() => {
+    onActiveQuestionChangeRef.current = onActiveQuestionChange;
+  }, [onActiveQuestionChange]);
+
+  useEffect(() => {
+    onSummaryReachedRef.current = onSummaryReached;
+  }, [onSummaryReached]);
 
   // Reset stage cursor & momentum when moving to a new workbook or Teil
   useEffect(() => {
     setCurrentIndex(0);
     setViewMode("focus");
     setStreak(0);
+    setBestStreak(0);
+    setRevealedHintsById({});
     countedFeedbackRef.current = {};
+    summaryFiredRef.current = false;
   }, [stageKey]);
 
   const safeIndex = Math.min(currentIndex, Math.max(0, safeQuestions.length - 1));
@@ -104,13 +153,24 @@ export function FocusQuestionStage({
   const activeFeedback = activeQuestion ? feedbackById[activeQuestion.id] : undefined;
   const activeAnswer = activeQuestion ? answers[activeQuestion.id] || "" : "";
 
-  // Update consecutive correct streak whenever new verified feedback arrives
+  useEffect(() => {
+    onActiveQuestionChangeRef.current?.(
+      viewMode === "focus" ? activeQuestion : null,
+      safeIndex,
+    );
+  }, [activeQuestion, safeIndex, viewMode]);
+
+  // Update consecutive correct streak & bestStreak whenever new verified feedback arrives
   useEffect(() => {
     for (const q of safeQuestions) {
       const fb = feedbackById[q.id];
       if (fb && !countedFeedbackRef.current[q.id]) {
         countedFeedbackRef.current[q.id] = true;
-        setStreak((prev) => (fb.isCorrect ? prev + 1 : 0));
+        setStreak((prev) => {
+          const next = fb.isCorrect ? prev + 1 : 0;
+          setBestStreak((b) => Math.max(b, next));
+          return next;
+        });
       }
     }
   }, [feedbackById, safeQuestions]);
@@ -126,11 +186,47 @@ export function FocusQuestionStage({
     return activeQuestion.options || [];
   }, [activeQuestion]);
 
+  const activeHints = useMemo(() => {
+    if (!activeQuestion || !effectiveShowHints) return [];
+    if (Array.isArray(activeQuestion.hints) && activeQuestion.hints.length > 0) {
+      return activeQuestion.hints;
+    }
+    if (enableMath) {
+      return buildMathStepHints({
+        prompt: activeQuestion.prompt,
+        topic: activeQuestion.topic || activeQuestion.label,
+      });
+    }
+    return [];
+  }, [activeQuestion, effectiveShowHints, enableMath]);
+
+  const answeredCount = safeQuestions.filter((q) => Boolean((answers[q.id] || "").trim())).length;
+  const checkedCount = safeQuestions.filter((q) => Boolean(feedbackById[q.id])).length;
+  const correctCount = safeQuestions.filter((q) => feedbackById[q.id]?.isCorrect).length;
+  const percentScore = Math.round((correctCount / Math.max(1, safeQuestions.length)) * 100);
+
+  const openSummaryOrFinish = () => {
+    if (effectiveShowSummary && (checkedCount > 0 || answeredCount > 0)) {
+      setViewMode("summary");
+      if (!summaryFiredRef.current) {
+        summaryFiredRef.current = true;
+        onSummaryReachedRef.current?.({
+          correct: correctCount,
+          total: safeQuestions.length,
+          percent: percentScore,
+          bestStreak,
+        });
+      }
+      return;
+    }
+    onFinishStage?.();
+  };
+
   const handleAdvance = () => {
     if (safeIndex < safeQuestions.length - 1) {
       setCurrentIndex(safeIndex + 1);
-    } else if (onFinishStage) {
-      onFinishStage();
+    } else {
+      openSummaryOrFinish();
     }
   };
 
@@ -212,9 +308,54 @@ export function FocusQuestionStage({
     return null;
   }
 
-  const answeredCount = safeQuestions.filter((q) => Boolean((answers[q.id] || "").trim())).length;
-  const checkedCount = safeQuestions.filter((q) => Boolean(feedbackById[q.id])).length;
-  const correctCount = safeQuestions.filter((q) => feedbackById[q.id]?.isCorrect).length;
+  const missedEntries = safeQuestions
+    .map((q, idx) => ({ q, idx, fb: feedbackById[q.id] }))
+    .filter((entry) => entry.fb && !entry.fb.isCorrect);
+
+  const topRuleSpotlight = (() => {
+    for (const q of safeQuestions) {
+      const fb = feedbackById[q.id];
+      if (!fb) continue;
+      const br = buildTutorBreakdown({
+        isCorrect: fb.isCorrect,
+        prompt: q.prompt,
+        correctText: fb.correctText,
+        rawExplanation: fb.explanation,
+      });
+      if (br.ruleSpotlight) return br.ruleSpotlight;
+    }
+    return "";
+  })();
+
+  const revealedHintCount = activeQuestion
+    ? Math.min(activeHints.length, revealedHintsById[activeQuestion.id] || 0)
+    : 0;
+
+  const ringRadius = 46;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringStrokeOffset =
+    ringCircumference - (Math.min(100, Math.max(0, percentScore)) / 100) * ringCircumference;
+  const accuracyTier =
+    percentScore >= 80
+      ? {
+          label: "Prüfungsreif · Exam Ready",
+          ringColor: "#10b981",
+          trackColor: "#d1fae5",
+          pillClass: "border-emerald-300 bg-emerald-50 text-emerald-800",
+        }
+      : percentScore >= 60
+        ? {
+            label: "Strong Momentum",
+            ringColor: "#f59e0b",
+            trackColor: "#fef3c7",
+            pillClass: "border-amber-300 bg-amber-50 text-amber-900",
+          }
+        : {
+            label: "Review Recommended",
+            ringColor: "#f43f5e",
+            trackColor: "#ffe4e6",
+            pillClass: "border-rose-300 bg-rose-50 text-rose-800",
+          };
 
   return (
     <div className="space-y-4 text-slate-900">
@@ -229,14 +370,16 @@ export function FocusQuestionStage({
             <span className="text-xs font-extrabold text-slate-900 tabular-nums">
               {viewMode === "focus"
                 ? `Question ${safeIndex + 1} of ${safeQuestions.length}`
-                : `${answeredCount} / ${safeQuestions.length} Answered`}
+                : viewMode === "summary"
+                  ? `Lesson Summary · ${correctCount}/${safeQuestions.length}`
+                  : `${answeredCount} / ${safeQuestions.length} Answered`}
             </span>
             {instantCheck && checkedCount > 0 && (
               <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 tabular-nums">
                 {correctCount}/{checkedCount} Verified
               </span>
             )}
-            {instantCheck && streak >= 2 && (
+            {instantCheck && streak >= 2 && viewMode !== "summary" && (
               <motion.span
                 initial={shouldReduceMotion ? false : { scale: 0.9, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
@@ -248,14 +391,26 @@ export function FocusQuestionStage({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === "focus" ? "overview" : "focus"))}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
-          >
-            <LayoutGrid className="h-3.5 w-3.5 text-slate-500" />
-            <span>{viewMode === "focus" ? "Overview" : "Focus Mode"}</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {effectiveShowSummary && checkedCount > 0 && viewMode !== "summary" && (
+              <button
+                type="button"
+                onClick={openSummaryOrFinish}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer"
+              >
+                <Award className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Summary</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === "focus" ? "overview" : "focus"))}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
+            >
+              <LayoutGrid className="h-3.5 w-3.5 text-slate-500" />
+              <span>{viewMode === "focus" ? "Overview" : "Focus Mode"}</span>
+            </button>
+          </div>
         </div>
 
         {/* Clickable Segmented Progress Bar */}
@@ -297,8 +452,209 @@ export function FocusQuestionStage({
         </div>
       </div>
 
-      {/* OVERVIEW MODE: Quick-jump card grid */}
-      {viewMode === "overview" ? (
+      {/* OVERVIEW MODE OR CELEBRATORY MICRO-SUMMARY SCREEN */}
+      {viewMode === "summary" ? (
+        <motion.div
+          key={`${stageKey}-summary`}
+          initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98, y: 10 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.25, ease: "easeOut" }}
+          className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-7 shadow-[0_16px_40px_-20px_rgba(15,23,42,0.18)] space-y-6"
+        >
+          {/* Animated Accuracy Ring + Tier Heading */}
+          <div className="flex flex-col sm:flex-row items-center gap-5 border-b border-slate-100 pb-5">
+            <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
+              <svg
+                viewBox="0 0 112 112"
+                className="h-28 w-28 -rotate-90"
+                aria-label={`Lesson accuracy ${percentScore}%`}
+              >
+                <circle
+                  cx="56"
+                  cy="56"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={accuracyTier.trackColor}
+                  strokeWidth="10"
+                />
+                <motion.circle
+                  cx="56"
+                  cy="56"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={accuracyTier.ringColor}
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  initial={
+                    shouldReduceMotion
+                      ? { strokeDashoffset: ringStrokeOffset }
+                      : { strokeDashoffset: ringCircumference }
+                  }
+                  animate={{ strokeDashoffset: ringStrokeOffset }}
+                  transition={{ duration: shouldReduceMotion ? 0 : 0.75, ease: "easeOut" }}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-2xl font-extrabold tracking-tight text-slate-950 tabular-nums">
+                  {percentScore}%
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Accuracy
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-center sm:text-left">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.14em] ${accuracyTier.pillClass}`}
+              >
+                <Award className="h-3.5 w-3.5" />
+                <span>{accuracyTier.label}</span>
+              </span>
+              <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-950">
+                {summaryTitle || "Lesson Complete!"}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {missedEntries.length === 0
+                  ? "Every checked item is verified correct. Your muscle memory is ready for exam day."
+                  : `${missedEntries.length} item${missedEntries.length === 1 ? "" : "s"} need a quick second look before moving on.`}
+              </p>
+            </div>
+          </div>
+
+          {/* 3 Compact Stat Cards */}
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-center">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Score
+              </p>
+              <p className="mt-1 text-lg sm:text-xl font-extrabold text-slate-950 tabular-nums">
+                {correctCount}/{safeQuestions.length}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3 text-center">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                Best Streak
+              </p>
+              <p className="mt-1 inline-flex items-center justify-center gap-1 text-lg sm:text-xl font-extrabold text-amber-900 tabular-nums">
+                <Flame className="h-4 w-4 text-amber-600" />
+                <span>{bestStreak}</span>
+              </p>
+            </div>
+            <div className="rounded-2xl border border-sky-200 bg-sky-50/60 p-3 text-center">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#0F4C81]">
+                Checked
+              </p>
+              <p className="mt-1 text-lg sm:text-xl font-extrabold text-slate-950 tabular-nums">
+                {checkedCount}/{safeQuestions.length}
+              </p>
+            </div>
+          </div>
+
+          {/* Missed Questions Quick-Jump Review OR 100% Spotlight */}
+          {missedEntries.length > 0 ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-rose-700">
+                  Missed Questions · Tap to Inspect
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {missedEntries.length} item{missedEntries.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {missedEntries.map(({ q, idx, fb }) => (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => {
+                      setCurrentIndex(idx);
+                      setViewMode("focus");
+                    }}
+                    className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/60 px-3.5 py-2.5 text-left hover:bg-rose-50 transition cursor-pointer"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-xs font-extrabold text-white tabular-nums">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {q.prompt}
+                        </p>
+                        <p className="text-[11px] font-semibold text-emerald-800 truncate">
+                          Correct: {fb?.correctText}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 to-white p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.12em] text-emerald-800">
+                <Sparkles className="h-4 w-4 text-emerald-600" />
+                <span>Flawless Accuracy · Key Takeaway</span>
+              </div>
+              <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
+                {topRuleSpotlight ||
+                  "All questions solved cleanly. Keep locking in high-frequency rules with active recall."}
+              </p>
+            </div>
+          )}
+
+          {/* Thumb-Reach Summary Action Footer */}
+          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-2">
+              {missedEntries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentIndex(missedEntries[0].idx);
+                    setViewMode("focus");
+                  }}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-800 hover:bg-rose-100 transition cursor-pointer"
+                >
+                  <AlertCircle className="h-4 w-4" />
+                  <span>Review Missed ({missedEntries.length})</span>
+                </button>
+              )}
+              {onRetryStage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRetryStage();
+                    setCurrentIndex(0);
+                    setStreak(0);
+                    setBestStreak(0);
+                    setRevealedHintsById({});
+                    countedFeedbackRef.current = {};
+                    summaryFiredRef.current = false;
+                    setViewMode("focus");
+                  }}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Practice Again</span>
+                </button>
+              )}
+            </div>
+
+            {onFinishStage && (
+              <button
+                type="button"
+                onClick={onFinishStage}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-3 text-xs font-extrabold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition shadow-sm cursor-pointer"
+              >
+                <span>{summaryNextLabel || finishLabel}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </motion.div>
+      ) : viewMode === "overview" ? (
         <div className="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
@@ -310,7 +666,7 @@ export function FocusQuestionStage({
             {onFinishStage && (
               <button
                 type="button"
-                onClick={onFinishStage}
+                onClick={openSummaryOrFinish}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold uppercase tracking-[0.12em] text-white hover:bg-slate-800 transition cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5" />
@@ -408,12 +764,66 @@ export function FocusQuestionStage({
               {enableMath ? <MathText text={activeQuestion.prompt} /> : activeQuestion.prompt}
             </div>
 
+            {/* Progressive Step-by-Step Derivation Hints (Studienkolleg Non-Calculator Guide) */}
+            {!activeFeedback && !disabled && effectiveShowHints && activeHints.length > 0 && (
+              <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/45 p-3.5 sm:p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-indigo-800">
+                    <Lightbulb className="h-3.5 w-3.5 text-indigo-600" />
+                    <span>Step-by-Step Hint Guide</span>
+                  </span>
+                  <span className="rounded-full border border-indigo-200 bg-white px-2.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                    No-Spoiler Guide · {revealedHintCount}/{activeHints.length}
+                  </span>
+                </div>
+
+                {revealedHintCount > 0 && (
+                  <div className="space-y-2">
+                    {activeHints.slice(0, revealedHintCount).map((hintText, hIdx) => (
+                      <div
+                        key={`${activeQuestion.id}-hint-${hIdx}`}
+                        className="rounded-xl border border-indigo-200 bg-white px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 flex items-start gap-2.5 shadow-2xs"
+                      >
+                        <span className="inline-flex h-5 min-w-[3.1rem] shrink-0 items-center justify-center rounded-lg bg-indigo-100 px-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-800 mt-0.5">
+                          Step {hIdx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1 font-medium leading-relaxed overflow-x-auto">
+                          {enableMath ? <MathText text={hintText} /> : hintText}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {revealedHintCount < activeHints.length && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRevealedHintsById((prev) => ({
+                        ...prev,
+                        [activeQuestion.id]: Math.min(
+                          activeHints.length,
+                          (prev[activeQuestion.id] || 0) + 1,
+                        ),
+                      }))
+                    }
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-indigo-300 bg-white px-4 py-2 text-xs font-extrabold text-indigo-900 hover:bg-indigo-100/70 transition shadow-2xs cursor-pointer"
+                  >
+                    <Lightbulb className="h-3.5 w-3.5 text-indigo-600" />
+                    <span>
+                      Show Step {revealedHintCount + 1} Hint ({revealedHintCount}/{activeHints.length})
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Tactile Answer Options or German Text Input */}
             {activeQuestion.kind === "text" ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 mr-1">
-                    Quick Umlauts:
+                    {quickKeysLabel}
                   </span>
                   {umlauts.map((u) => (
                     <button
@@ -446,7 +856,7 @@ export function FocusQuestionStage({
                         void onCheckQuestion(activeQuestion.id, activeAnswer);
                       }
                     }}
-                    placeholder="Type your German answer here…"
+                    placeholder={activeQuestion.placeholder || "Type your German answer here…"}
                     className="flex-1 min-h-[48px] rounded-2xl border-2 border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none transition"
                   />
                   {instantCheck && onCheckQuestion && !activeFeedback && (
@@ -656,7 +1066,9 @@ export function FocusQuestionStage({
                       <span>
                         {safeIndex < safeQuestions.length - 1
                           ? "Continue"
-                          : finishLabel}
+                          : effectiveShowSummary
+                            ? "View Lesson Summary"
+                            : finishLabel}
                       </span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
@@ -689,14 +1101,18 @@ export function FocusQuestionStage({
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   ) : (
-                    onFinishStage && (
+                    (onFinishStage || effectiveShowSummary) && (
                       <button
                         type="button"
-                        onClick={onFinishStage}
+                        onClick={openSummaryOrFinish}
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold uppercase tracking-[0.12em] text-white hover:bg-slate-800 transition cursor-pointer"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
-                        <span>{finishLabel}</span>
+                        <span>
+                          {effectiveShowSummary && checkedCount > 0
+                            ? "View Lesson Summary"
+                            : finishLabel}
+                        </span>
                       </button>
                     )
                   )}

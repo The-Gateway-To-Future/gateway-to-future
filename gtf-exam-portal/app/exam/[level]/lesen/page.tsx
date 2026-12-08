@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
   Ban,
   BookOpen,
+  LocateFixed,
   NotebookPen,
   Puzzle,
   Sparkles,
@@ -31,6 +32,11 @@ import {
 } from "@/lib/client-storage";
 import { isLevel, type Level } from "@/lib/config";
 import { recordGamificationEvent } from "@/lib/gamification/store";
+import {
+  extractGapIdFromQuestionId,
+  findMatchingParagraphIndex,
+  splitPassageParagraphs,
+} from "@/lib/reading-highlight";
 import type { ExamTest, LesenTeil, SprachbausteineTeil } from "@/lib/types";
 
 function LesenExamPageInner() {
@@ -55,6 +61,15 @@ function LesenExamPageInner() {
   const [draggedWordId, setDraggedWordId] = useState<string | null>(null);
   const [feedbackById, setFeedbackById] = useState<Record<string, FocusStageFeedback>>({});
   const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [activeFocusQ, setActiveFocusQ] = useState<{
+    id: string;
+    prompt: string;
+    optionTexts: string[];
+  } | null>(null);
+  const [autoFocusPassage, setAutoFocusPassage] = useState(true);
+  const paraRefs = useRef<Record<number, HTMLParagraphElement | null>>({});
+  const gapRefs = useRef<Record<string, HTMLSpanElement | null>>({});
+  const hasUserNavigatedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -66,6 +81,8 @@ function LesenExamPageInner() {
     setSelectedWordId(null);
     setFeedbackById({});
     setCheckingId(null);
+    setActiveFocusQ(null);
+    hasUserNavigatedRef.current = false;
     setLoading(true);
     setFetchError(null);
     const state = loadExamState(level, undefined, testId);
@@ -224,6 +241,84 @@ function LesenExamPageInner() {
     level === "w_kurs" ||
     level === "g_kurs";
 
+  useEffect(() => {
+    setActiveFocusQ(null);
+    hasUserNavigatedRef.current = false;
+  }, [activeTeilIdx]);
+
+  const readingParagraphs = useMemo(
+    () => (currentTeil?.kind === "reading" ? splitPassageParagraphs(currentTeil.passage) : []),
+    [currentTeil],
+  );
+
+  const highlightedParaIdx = useMemo(() => {
+    if (isExamMode || !autoFocusPassage || !activeFocusQ || currentTeil?.kind !== "reading") {
+      return null;
+    }
+    return findMatchingParagraphIndex(
+      readingParagraphs,
+      activeFocusQ.prompt,
+      activeFocusQ.optionTexts,
+    );
+  }, [isExamMode, autoFocusPassage, activeFocusQ, currentTeil?.kind, readingParagraphs]);
+
+  const activeGapId = useMemo(() => {
+    if (
+      !autoFocusPassage ||
+      !activeFocusQ ||
+      currentTeil?.kind !== "sprachbausteine" ||
+      currentTeil.mode !== "select"
+    ) {
+      return null;
+    }
+    return extractGapIdFromQuestionId(activeFocusQ.id);
+  }, [autoFocusPassage, activeFocusQ, currentTeil]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !hasUserNavigatedRef.current) return;
+    const targetEl =
+      highlightedParaIdx !== null
+        ? paraRefs.current[highlightedParaIdx]
+        : activeGapId
+          ? gapRefs.current[activeGapId]
+          : null;
+    if (!targetEl) return;
+
+    const rect = targetEl.getBoundingClientRect();
+    const outOfView = rect.top < 88 || rect.bottom > window.innerHeight - 88;
+    if (!outOfView) return;
+
+    const prefersReduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    targetEl.scrollIntoView({
+      behavior: prefersReduced ? "auto" : "smooth",
+      block: "center",
+    });
+  }, [highlightedParaIdx, activeGapId, activeFocusQ?.id]);
+
+  const handleStageQuestionChange = useCallback(
+    (q: FocusStageQuestion | null, idx: number) => {
+      if (idx > 0) {
+        hasUserNavigatedRef.current = true;
+      }
+      if (!q) {
+        setActiveFocusQ(null);
+        return;
+      }
+      hasUserNavigatedRef.current = idx > 0 || hasUserNavigatedRef.current;
+      setActiveFocusQ((prev) => {
+        if (prev?.id === q.id) return prev;
+        return {
+          id: q.id,
+          prompt: q.prompt,
+          optionTexts: (q.options || []).map((o) => o.text),
+        };
+      });
+    },
+    [],
+  );
+
   const renderSprachbausteinePassage = (teil: SprachbausteineTeil) => {
     const segments = teil.text.split(/(\{\{\d+\}\})/g);
     const wordBank = teil.wordBank || [];
@@ -241,10 +336,14 @@ function LesenExamPageInner() {
           const gapDef = teil.gaps.find((g) => g.id === gapId);
           const pool = gapDef?.options || wordBank;
           const chosenOption = pool.find((o) => o.id === chosenId);
+          const isFocusedGap = activeGapId === gapId;
 
           return (
             <span
               key={idx}
+              ref={(el) => {
+                gapRefs.current[gapId] = el;
+              }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => {
                 if (draggedWordId) {
@@ -261,11 +360,13 @@ function LesenExamPageInner() {
                 }
               }}
               className={`mx-1 inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-0.5 font-bold transition ${
-                chosenOption
-                  ? "bg-slate-900 text-white border-slate-900 shadow-xs"
-                  : selectedWordId
-                    ? "border-dashed border-emerald-500 bg-emerald-50 text-emerald-800 animate-pulse"
-                    : "border-dashed border-slate-300 bg-slate-100 text-slate-700 hover:border-slate-500"
+                isFocusedGap
+                  ? "ring-2 ring-amber-500 ring-offset-2 border-amber-500 bg-amber-100 text-amber-950 shadow-xs"
+                  : chosenOption
+                    ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                    : selectedWordId
+                      ? "border-dashed border-emerald-500 bg-emerald-50 text-emerald-800 animate-pulse"
+                      : "border-dashed border-slate-300 bg-slate-100 text-slate-700 hover:border-slate-500"
               }`}
               title={
                 chosenOption
@@ -450,14 +551,46 @@ function LesenExamPageInner() {
                           {currentTeil.source}
                         </span>
                       )}
+                      {!isExamMode && readingParagraphs.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setAutoFocusPassage((v) => !v)}
+                          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] font-bold transition cursor-pointer ${
+                            autoFocusPassage
+                              ? "border-amber-300 bg-amber-50 text-amber-900"
+                              : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          <LocateFixed className="h-3.5 w-3.5" />
+                          <span>Auto-Focus Passage</span>
+                        </button>
+                      )}
                     </div>
 
                     <div className="mt-5 space-y-4 text-sm sm:text-base text-slate-800 leading-relaxed sm:leading-loose german-reading prose-optimal overflow-x-auto">
-                      {currentTeil.passage.split("\n\n").map((para, i) => (
-                        <p key={i}>
-                          {isStkExam ? <MathText text={para} /> : para}
-                        </p>
-                      ))}
+                      {readingParagraphs.map((para, i) => {
+                        const isMatched = highlightedParaIdx === i;
+                        return (
+                          <p
+                            key={i}
+                            ref={(el) => {
+                              paraRefs.current[i] = el;
+                            }}
+                            className={
+                              isMatched
+                                ? "rounded-xl border-l-4 border-amber-400 bg-amber-50/75 px-3.5 py-2.5 text-slate-950 transition-colors"
+                                : "transition-colors"
+                            }
+                          >
+                            {isMatched && (
+                              <span className="mb-1 inline-flex items-center gap-1 rounded-md bg-amber-200/80 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-950 mr-2">
+                                Focused Passage
+                              </span>
+                            )}
+                            {isStkExam ? <MathText text={para} /> : para}
+                          </p>
+                        );
+                      })}
                     </div>
                   </div>
                 ) : (
@@ -501,6 +634,10 @@ function LesenExamPageInner() {
                     onCheckQuestion={isExamMode ? undefined : handleCheckLesenItem}
                     instantCheck={!isExamMode}
                     enableMath={isStkExam}
+                    showHints={!isExamMode && isStkExam}
+                    showSummaryOnFinish={!isExamMode}
+                    summaryTitle={`${currentTeil.title} Complete`}
+                    onActiveQuestionChange={handleStageQuestionChange}
                     disabled={isExamMode && sectionExpired}
                     onFinishStage={() => {
                       if (activeTeilIdx < teile.length - 1) {
@@ -536,6 +673,10 @@ function LesenExamPageInner() {
                     onCheckQuestion={isExamMode ? undefined : handleCheckLesenItem}
                     instantCheck={!isExamMode}
                     enableMath={isStkExam}
+                    showHints={!isExamMode && isStkExam}
+                    showSummaryOnFinish={!isExamMode}
+                    summaryTitle={`${currentTeil.title} Complete`}
+                    onActiveQuestionChange={handleStageQuestionChange}
                     disabled={isExamMode && sectionExpired}
                     onFinishStage={() => {
                       if (activeTeilIdx < teile.length - 1) {
