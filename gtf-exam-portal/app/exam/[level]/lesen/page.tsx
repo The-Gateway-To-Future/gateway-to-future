@@ -8,12 +8,16 @@ import {
   ArrowRight,
   Ban,
   BookOpen,
-  CheckCircle2,
   NotebookPen,
   Puzzle,
   Sparkles,
 } from "lucide-react";
 import { ExamHeader } from "@/components/ExamHeader";
+import {
+  FocusQuestionStage,
+  type FocusStageFeedback,
+  type FocusStageQuestion,
+} from "@/components/FocusQuestionStage";
 import { MathText } from "@/components/MathText";
 import {
   WorkspaceErrorState,
@@ -49,6 +53,8 @@ function LesenExamPageInner() {
   const [scratchNotes, setScratchNotes] = useState("");
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
   const [draggedWordId, setDraggedWordId] = useState<string | null>(null);
+  const [feedbackById, setFeedbackById] = useState<Record<string, FocusStageFeedback>>({});
+  const [checkingId, setCheckingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -58,6 +64,8 @@ function LesenExamPageInner() {
   useEffect(() => {
     setActiveTeilIdx(0);
     setSelectedWordId(null);
+    setFeedbackById({});
+    setCheckingId(null);
     setLoading(true);
     setFetchError(null);
     const state = loadExamState(level, undefined, testId);
@@ -153,7 +161,54 @@ function LesenExamPageInner() {
     }
     const fresh = resetExamSection(level, "lesen", undefined, testId);
     setAnswers(fresh.lesenAnswers);
+    setFeedbackById({});
+    setCheckingId(null);
     setSectionExpired(false);
+  };
+
+  const handleCheckLesenItem = async (itemId: string, given: string) => {
+    if (isExamMode || !given.trim()) return;
+    setCheckingId(itemId);
+    try {
+      const res = await fetch("/api/exam/check-item", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          level,
+          testId,
+          section: "lesen",
+          itemId,
+          given,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          isCorrect: boolean;
+          correctId?: string;
+          correctText: string;
+          givenText?: string;
+          explanation?: string;
+        };
+        if (data?.ok) {
+          setFeedbackById((prev) => ({
+            ...prev,
+            [itemId]: {
+              isCorrect: data.isCorrect,
+              correctId: data.correctId,
+              correctText: data.correctText,
+              givenText: data.givenText,
+              explanation: data.explanation,
+            },
+          }));
+        }
+      }
+    } catch {
+      // keep answer saved cleanly even on offline network errors
+    } finally {
+      setCheckingId((curr) => (curr === itemId ? null : curr));
+    }
   };
 
   const teile: LesenTeil[] = test?.sections.lesen.teile || [];
@@ -423,116 +478,78 @@ function LesenExamPageInner() {
                 )}
               </div>
 
-              {/* RIGHT PANE: Questions (Richtig/Falsch, MCQ, or Sprachbausteine Select/Wordbank) */}
+              {/* RIGHT PANE: Focus Stage (Reading / Sprachbausteine Select) or Wordbank */}
               <div className="lg:col-span-6 space-y-4">
                 {currentTeil.kind === "reading" ? (
-                  (currentTeil.questions || []).map((q) => {
-                    const selected = answers[q.id];
-                    return (
-                      <div
-                        key={q.id}
-                        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm text-slate-900"
-                      >
-                        <p className="text-sm font-bold text-slate-900 overflow-x-auto">
-                          {isStkExam ? <MathText text={q.prompt} /> : q.prompt}
-                        </p>
-
-                        {q.type === "richtig_falsch" ? (
-                          <div className="mt-3 flex gap-3">
-                            {(["richtig", "falsch"] as const).map((choice) => {
-                              const active = selected === choice;
-                              return (
-                                <button
-                                  key={choice}
-                                  type="button"
-                                  onClick={() => setAnswer(q.id, choice)}
-                                  className={`relative z-20 flex-1 rounded-xl border py-2.5 text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
-                                    active
-                                      ? "bg-slate-900 text-white border-slate-900 shadow-sm"
-                                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                                  }`}
-                                >
-                                  {choice}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="mt-3 space-y-2">
-                            {(q.options || []).map((opt) => {
-                              const active = selected === opt.id;
-                              return (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  onClick={() => setAnswer(q.id, opt.id)}
-                                  className={`relative z-20 flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium transition sm:text-sm cursor-pointer ${
-                                    active
-                                      ? "bg-slate-900 text-white border-slate-900 shadow-sm"
-                                      : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 hover:text-slate-900"
-                                  }`}
-                                >
-                                  <span
-                                    className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold uppercase ${
-                                      active
-                                        ? "bg-white text-slate-900"
-                                        : "bg-white text-slate-700 border border-slate-200"
-                                    }`}
-                                  >
-                                    {opt.id}
-                                  </span>
-                                  <span className="min-w-0 overflow-x-auto">
-                                    {isStkExam ? <MathText text={opt.text} /> : opt.text}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
+                  <FocusQuestionStage
+                    stageKey={`lesen-${testId}-${currentTeil.id}-${isExamMode ? "exam" : "practice"}`}
+                    eyebrow={isExamMode ? "EXAM MODE · LESEN" : "PRACTICE FOCUS STAGE · LESEN"}
+                    questions={(currentTeil.questions || []).map(
+                      (q): FocusStageQuestion => ({
+                        id: q.id,
+                        label: currentTeil.title,
+                        prompt: q.prompt,
+                        kind: q.type === "richtig_falsch" ? "richtig_falsch" : "mcq",
+                        options: q.type === "mcq" ? q.options : undefined,
+                        badge: q.type === "richtig_falsch" ? "Richtig / Falsch" : "Reading MCQ",
+                      }),
+                    )}
+                    answers={answers}
+                    onSelectAnswer={setAnswer}
+                    feedbackById={isExamMode ? undefined : feedbackById}
+                    checkingId={isExamMode ? null : checkingId}
+                    onCheckQuestion={isExamMode ? undefined : handleCheckLesenItem}
+                    instantCheck={!isExamMode}
+                    enableMath={isStkExam}
+                    disabled={isExamMode && sectionExpired}
+                    onFinishStage={() => {
+                      if (activeTeilIdx < teile.length - 1) {
+                        setActiveTeilIdx((idx) => idx + 1);
+                      } else {
+                        router.push(`/exam/${level}/hoeren${testQuery}`);
+                      }
+                    }}
+                    finishLabel={
+                      activeTeilIdx < teile.length - 1
+                        ? "Next Part"
+                        : "Continue to Hören"
+                    }
+                  />
                 ) : currentTeil.mode === "select" ? (
-                  (currentTeil.gaps || []).map((gap) => {
-                    const key = `gap-${gap.id}`;
-                    const selected = answers[key];
-                    return (
-                      <div
-                        key={gap.id}
-                        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm text-slate-900"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-slate-900">
-                            Lücke [{gap.id}]
-                          </span>
-                          {selected && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                              <CheckCircle2 className="h-3 w-3" /> Ausgewählt
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                          {(gap.options || []).map((opt) => {
-                            const active = selected === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => setAnswer(key, opt.id)}
-                                className={`relative z-20 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
-                                  active
-                                    ? "bg-slate-900 text-white border-slate-900 shadow-xs"
-                                    : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 hover:text-slate-900"
-                                }`}
-                              >
-                                {opt.id.toUpperCase()}) {opt.text}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })
+                  <FocusQuestionStage
+                    stageKey={`lesen-${testId}-${currentTeil.id}-${isExamMode ? "exam" : "practice"}`}
+                    eyebrow={isExamMode ? "EXAM MODE · SPRACHBAUSTEINE" : "PRACTICE FOCUS STAGE · LÜCKENTEXT"}
+                    questions={(currentTeil.gaps || []).map(
+                      (gap): FocusStageQuestion => ({
+                        id: `gap-${gap.id}`,
+                        label: currentTeil.title,
+                        prompt: `Choose the right option for Gap [${gap.id}] in the passage.`,
+                        kind: "mcq",
+                        options: gap.options || [],
+                        badge: `Lücke [${gap.id}]`,
+                      }),
+                    )}
+                    answers={answers}
+                    onSelectAnswer={setAnswer}
+                    feedbackById={isExamMode ? undefined : feedbackById}
+                    checkingId={isExamMode ? null : checkingId}
+                    onCheckQuestion={isExamMode ? undefined : handleCheckLesenItem}
+                    instantCheck={!isExamMode}
+                    enableMath={isStkExam}
+                    disabled={isExamMode && sectionExpired}
+                    onFinishStage={() => {
+                      if (activeTeilIdx < teile.length - 1) {
+                        setActiveTeilIdx((idx) => idx + 1);
+                      } else {
+                        router.push(`/exam/${level}/hoeren${testQuery}`);
+                      }
+                    }}
+                    finishLabel={
+                      activeTeilIdx < teile.length - 1
+                        ? "Next Part"
+                        : "Continue to Hören"
+                    }
+                  />
                 ) : (
                   /* Wordbank drag-and-drop + tap selector */
                   <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4 shadow-sm text-slate-900">

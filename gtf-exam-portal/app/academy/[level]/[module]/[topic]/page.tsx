@@ -107,7 +107,7 @@ export default function AcademyTopicWorkspacePage() {
     setCurriculumLoaded(false);
     setServerDeck(null);
 
-    const cacheKey = `gtf_curr_top_v5_${info.levelKey}_${moduleSlug}_${rawTopic}`;
+    const cacheKey = `gtf_curr_top_v6_${info.levelKey}_${moduleSlug}_${rawTopic}`;
     try {
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) {

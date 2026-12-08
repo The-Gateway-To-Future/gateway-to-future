@@ -56,10 +56,25 @@ export async function POST(
     }
   }
 
-  const body = (await req.json().catch(() => ({}))) as { answers?: Record<string, string> };
+  const body = (await req.json().catch(() => ({}))) as {
+    answers?: Record<string, string>;
+    questionId?: string;
+  };
   const answers = body.answers || {};
+  const targetQuestionId =
+    typeof body.questionId === "string" && body.questionId.trim()
+      ? body.questionId.trim()
+      : null;
 
-  const graded = wb.questions.map((q) => {
+  const targetQuestions = targetQuestionId
+    ? wb.questions.filter((q) => q.id === targetQuestionId)
+    : wb.questions;
+
+  if (targetQuestionId && targetQuestions.length === 0) {
+    return NextResponse.json({ error: "Question not found in workbook." }, { status: 404 });
+  }
+
+  const graded = targetQuestions.map((q) => {
     const given = (answers[q.id] || "").trim();
     const expectedList = Array.isArray(q.answer)
       ? q.answer
@@ -72,6 +87,8 @@ export async function POST(
       expectedList.some(
         (exp) => normalizeGermanAnswer(exp) === normalizeGermanAnswer(given),
       );
+
+    const correctOptionId = q.type === "mcq" ? expectedList[0] || "" : undefined;
 
     const displayCorrect =
       q.type === "mcq" && q.options
@@ -86,6 +103,7 @@ export async function POST(
       label: q.label,
       given,
       isCorrect,
+      correctOptionId,
       correctAnswer: displayCorrect,
       explanation: q.explanation || "",
     };

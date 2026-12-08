@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   ArrowRight,
@@ -12,6 +13,7 @@ import {
   Eye,
   EyeOff,
   Layers,
+  Lightbulb,
   RotateCcw,
   RotateCw,
   Shuffle,
@@ -31,6 +33,7 @@ import {
 } from "@/lib/exam/shuffle-options";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { recordGamificationEvent } from "@/lib/gamification/store";
+import { buildTutorBreakdown } from "@/lib/tutor-explanation";
 import type { FlashcardDeckItem } from "@/lib/types";
 
 type SpeakingTarget = "word" | "sentence" | null;
@@ -210,7 +213,20 @@ function detectTrackPoolKey(title: string, trackHint?: string): string {
 }
 
 function normalizeTrilingualCard(card: FlashcardDeckItem): FlashcardDeckItem {
-  const englishMain = (card.english || card.backText || card.german || "").trim();
+  const normGerman = (card.german || card.frontText || "").trim().toLowerCase();
+  const rawEn = (card.english || "").trim();
+  const rawBack = (card.backText || "").trim();
+  const rawExEn = (card.exampleTranslation || "").trim();
+
+  const englishMain =
+    rawEn && rawEn.toLowerCase() !== normGerman
+      ? rawEn
+      : rawBack && rawBack.toLowerCase() !== normGerman
+        ? rawBack
+        : rawExEn && rawExEn.toLowerCase() !== normGerman
+          ? rawExEn
+          : "Core German expression — see example below";
+
   const rawHindi = (card.hindi || "").trim();
   const startsWithRoman = /^[A-Za-z0-9'"(/\-]/.test(rawHindi);
   const formattedHindi = rawHindi
@@ -221,13 +237,12 @@ function normalizeTrilingualCard(card: FlashcardDeckItem): FlashcardDeckItem {
 
   const exampleDe = (card.exampleDe || "").trim();
   const exampleTranslation =
-    (card.exampleTranslation || "").trim() ||
-    (exampleDe ? `Example context for "${card.german}": ${englishMain}` : "");
+    rawExEn || (exampleDe ? `Example context for "${card.german}": ${englishMain}` : "");
 
   return {
     ...card,
     english: englishMain,
-    backText: card.backText || englishMain,
+    backText: rawBack && rawBack.toLowerCase() !== normGerman ? rawBack : englishMain,
     frontText: card.frontText || card.german,
     hindi: formattedHindi,
     exampleDe,
@@ -353,6 +368,7 @@ function FlashcardEngineInner({
   nextTopicLabel = "Load Next Topic Deck",
 }: FlashcardEngineProps) {
   const router = useRouter();
+  const shouldReduceMotion = useReducedMotion();
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => {
     setIsMounted(true);
@@ -396,6 +412,8 @@ function FlashcardEngineInner({
   const [shuffledOrder, setShuffledOrder] = useState<FlashcardDeckItem[] | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
+  const [showEnglishOnFront, setShowEnglishOnFront] = useState(false);
+  const [peekedCardId, setPeekedCardId] = useState<string | null>(null);
   const [hideMastered, setHideMastered] = useState(true);
   const [masteredIds, setMasteredIds] = useState<Record<string, boolean>>({});
   const [speakingTarget, setSpeakingTarget] = useState<SpeakingTarget>(null);
@@ -459,6 +477,7 @@ function FlashcardEngineInner({
       setQuizSelections({});
       setCurrentIndex(0);
       setIsFlipped(false);
+      setPeekedCardId(null);
       setTtsError(null);
       recentCardIdsRef.current = [];
     }
@@ -565,6 +584,7 @@ function FlashcardEngineInner({
   const handleNext = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setIsFlipped(false);
+    setPeekedCardId(null);
     const total = activeQueue.length;
     if (total > 0) {
       setCurrentIndex((prev) => (prev + 1) % total);
@@ -574,6 +594,7 @@ function FlashcardEngineInner({
   const handlePrev = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setIsFlipped(false);
+    setPeekedCardId(null);
     const total = activeQueue.length;
     if (total > 0) {
       setCurrentIndex((prev) => (prev - 1 + total) % total);
@@ -1044,8 +1065,29 @@ function FlashcardEngineInner({
 
           <button
             type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowEnglishOnFront((prev) => !prev);
+            }}
+            className={`relative z-20 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              showEnglishOnFront
+                ? "border-indigo-300 bg-indigo-50 text-indigo-900 shadow-2xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs"
+            }`}
+            title="Show English meaning on card front for faster recognition"
+          >
+            {showEnglishOnFront ? (
+              <Eye className="h-3.5 w-3.5 text-indigo-600" />
+            ) : (
+              <EyeOff className="h-3.5 w-3.5 text-slate-500" />
+            )}
+            <span>{showEnglishOnFront ? "English Visible" : "English Peek"}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleShuffle}
-            className="relative z-20 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs cursor-pointer"
+            className="relative z-20 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs cursor-pointer"
             title="Fisher-Yates Smart Shuffle (no immediate repeats)"
           >
             <Shuffle className="h-3.5 w-3.5 text-slate-500" />
@@ -1226,7 +1268,7 @@ function FlashcardEngineInner({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {currentQuiz.options.map((opt) => {
               const picked = quizSelections[currentCard.id];
               const isSelected = picked === opt.id;
@@ -1234,14 +1276,19 @@ function FlashcardEngineInner({
               const showFeedback = Boolean(picked);
 
               let cls =
-                "border-slate-200 bg-slate-50/70 text-slate-800 hover:border-slate-300 hover:bg-white";
+                "border-slate-200 bg-white text-slate-800 shadow-[0_2px_0_0_#e2e8f0] hover:border-slate-300 hover:bg-slate-50/80";
+              let badgeCls = "border-slate-200 bg-slate-100 text-slate-700";
               if (showFeedback) {
                 if (isCorrectOpt) {
-                  cls = "border-emerald-500 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-400";
+                  cls =
+                    "border-emerald-500 bg-emerald-50/90 text-emerald-950 shadow-[0_2px_0_0_#10b981]";
+                  badgeCls = "border-emerald-600 bg-emerald-600 text-white";
                 } else if (isSelected) {
-                  cls = "border-rose-400 bg-rose-50 text-rose-950";
+                  cls =
+                    "border-rose-400 bg-rose-50/90 text-rose-950 shadow-[0_2px_0_0_#f43f5e]";
+                  badgeCls = "border-rose-600 bg-rose-600 text-white";
                 } else {
-                  cls = "border-slate-200 bg-white/60 text-slate-500";
+                  cls = "border-slate-200/70 bg-slate-50/50 text-slate-500";
                 }
               }
 
@@ -1253,295 +1300,429 @@ function FlashcardEngineInner({
                   onClick={() =>
                     handleSelectQuizOption(currentCard.id, opt.id, currentQuiz.correctId)
                   }
-                  className={`flex min-h-[52px] items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-xs sm:text-sm font-semibold transition cursor-pointer disabled:cursor-default ${cls}`}
+                  className={`flex min-h-[54px] items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-left text-xs sm:text-sm font-semibold transition-all active:translate-y-[1px] cursor-pointer disabled:cursor-default ${cls}`}
                 >
-                  <span className="flex items-center gap-2.5">
-                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-current/25 bg-white/80 text-[11px] font-extrabold uppercase">
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`inline-flex h-8 min-w-[2rem] shrink-0 items-center justify-center rounded-xl border text-xs font-extrabold uppercase ${badgeCls}`}
+                    >
                       {opt.id}
                     </span>
-                    <span>{opt.text}</span>
+                    <span className="min-w-0 break-words">{opt.text}</span>
                   </span>
                   {showFeedback && isCorrectOpt && (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
                   )}
                   {showFeedback && isSelected && !isCorrectOpt && (
-                    <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                    <XCircle className="h-5 w-5 text-rose-600 shrink-0" />
                   )}
                 </button>
               );
             })}
           </div>
 
-          {quizSelections[currentCard.id] && (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-xs sm:text-sm">
-              {currentQuiz.hindiCue && (
-                <p className="font-semibold text-amber-900">{currentQuiz.hindiCue}</p>
-              )}
-              {currentQuiz.grammarTip && (
-                <p className="text-slate-700">
-                  <strong className="text-emerald-800">Tip:</strong> {currentQuiz.grammarTip}
-                </p>
-              )}
-              <div className="pt-1 flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-white hover:bg-slate-800 transition cursor-pointer"
-                >
-                  <span>Next Question</span>
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+          {quizSelections[currentCard.id] && (() => {
+            const pickedId = quizSelections[currentCard.id];
+            const isCorrectPick = pickedId === currentQuiz.correctId;
+            const chosenOpt = currentQuiz.options.find((o) => o.id === pickedId);
+            const correctOpt = currentQuiz.options.find((o) => o.id === currentQuiz.correctId);
+            const breakdown = buildTutorBreakdown({
+              isCorrect: isCorrectPick,
+              prompt: currentQuiz.germanPrompt,
+              chosenLabel: pickedId,
+              chosenText: chosenOpt?.text,
+              correctLabel: currentQuiz.correctId,
+              correctText: correctOpt?.text || currentCard.english,
+              rawExplanation: currentQuiz.grammarTip || currentCard.exampleTranslation,
+            });
+
+            return (
+              <div
+                className={`rounded-2xl border-2 p-4 sm:p-5 space-y-3 ${
+                  isCorrectPick
+                    ? "border-emerald-300 bg-gradient-to-br from-emerald-50/90 to-white"
+                    : "border-rose-300 bg-gradient-to-br from-rose-50/85 via-amber-50/40 to-white"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {isCorrectPick ? (
+                    <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <AlertCircle className="h-5 w-5 text-rose-600 shrink-0" />
+                  )}
+                  <h4
+                    className={`text-sm font-extrabold ${
+                      isCorrectPick ? "text-emerald-950" : "text-rose-950"
+                    }`}
+                  >
+                    {breakdown.headline}
+                  </h4>
+                </div>
+
+                <div className="rounded-xl border border-emerald-200/90 bg-white/95 p-3.5 space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-700">
+                    ENGLISH MEANING &amp; WHY IT WORKS
+                  </p>
+                  <p className="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed">
+                    {breakdown.whyCorrect}
+                  </p>
+                </div>
+
+                {!isCorrectPick && breakdown.whyWrong && (
+                  <div className="rounded-xl border border-rose-200 bg-white/95 p-3.5 space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-rose-700">
+                      WHY YOUR CHOICE DIDN&apos;T FIT
+                    </p>
+                    <p className="text-xs font-medium text-slate-700 leading-relaxed">
+                      {breakdown.whyWrong}
+                    </p>
+                  </div>
+                )}
+
+                {currentQuiz.hindiCue && (
+                  <p className="text-xs font-semibold text-amber-900 bg-amber-50/80 border border-amber-200 rounded-xl px-3.5 py-2.5">
+                    {currentQuiz.hindiCue}
+                  </p>
+                )}
+
+                {breakdown.ruleSpotlight && (
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/75 p-3 flex items-start gap-2">
+                    <Lightbulb className="h-4 w-4 text-indigo-700 shrink-0 mt-0.5" />
+                    <p className="text-xs font-semibold text-slate-800 leading-relaxed">
+                      {breakdown.ruleSpotlight}
+                    </p>
+                  </div>
+                )}
+
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className={`inline-flex w-full sm:w-auto min-h-[48px] items-center justify-center gap-2 rounded-2xl px-6 py-3 text-xs font-extrabold uppercase tracking-[0.14em] text-white transition shadow-sm cursor-pointer ${
+                      isCorrectPick
+                        ? "bg-emerald-600 hover:bg-emerald-700"
+                        : "bg-slate-900 hover:bg-slate-800"
+                    }`}
+                  >
+                    <span>Continue</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       ) : (
         <>
-          {/* Interactive Tap-to-Flip Trilingual Card */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={handleFlip}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                handleFlip();
-              }
-            }}
-            className={`relative z-10 cursor-pointer pointer-events-auto rounded-3xl border-2 p-5 sm:p-9 min-h-[320px] h-auto flex flex-col justify-between transition-all duration-300 select-none text-slate-900 shadow-sm ${
-              isFlipped
-                ? "border-indigo-300 ring-2 ring-indigo-500/20 bg-indigo-50/20 shadow-md"
-                : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-md"
-            }`}
-          >
-            {/* Card Top Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pointer-events-auto">
-              <span
-                key={`fc-side-badge-${cardKey}-${isFlipped ? "back" : "front"}`}
-                className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600"
-              >
-                {isFlipped
-                  ? "BACK · ENGLISH + ROMAN HINGLISH + HINDI"
-                  : `FRONT · ${(currentCard.category || "VOKABEL").toUpperCase()}`}
-              </span>
-
-              <div className="flex flex-wrap items-center gap-2">
+          {/* Tactile Stacked 3D-Feel Trilingual Flip Card Stage */}
+          <div className="relative pb-2" style={{ perspective: "1200px" }}>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-4 bottom-0 h-6 rounded-3xl border border-slate-200/80 bg-slate-100/80 shadow-2xs"
+            />
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={handleFlip}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleFlip();
+                }
+              }}
+              className={`relative z-10 cursor-pointer pointer-events-auto rounded-3xl border-2 p-5 sm:p-8 min-h-[340px] h-auto flex flex-col justify-between transition-all duration-300 select-none text-slate-900 ${
+                isFlipped
+                  ? "border-indigo-300 ring-2 ring-indigo-500/15 bg-gradient-to-b from-indigo-50/40 via-white to-white shadow-[0_14px_34px_-16px_rgba(15,76,129,0.22),0_3px_0_0_#c7d2fe]"
+                  : "border-slate-200/95 bg-white hover:border-slate-300 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.16),0_3px_0_0_#e2e8f0]"
+              }`}
+            >
+              {/* Card Top Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pointer-events-auto">
                 <span
-                  key={`fc-counter-${safeIndex}-${activeQueue.length}`}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700"
+                  key={`fc-side-badge-${cardKey}-${isFlipped ? "back" : "front"}`}
+                  className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] ${
+                    isFlipped
+                      ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                      : "border-slate-200 bg-slate-100 text-slate-600"
+                  }`}
                 >
-                  {`Card ${safeIndex + 1} of ${activeQueue.length}`}
+                  {isFlipped
+                    ? "BACK · ENGLISH + MEANING + TIP"
+                    : `FRONT · ${(currentCard.category || "VOKABEL").toUpperCase()}`}
                 </span>
-                <button
-                  type="button"
-                  onClick={(e) => handleListen(e, undefined, "word")}
-                  className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] transition hover:bg-slate-800 active:scale-[0.98] shadow-sm"
-                  title="Listen to the German word (de-DE)"
-                >
-                  <Volume2
-                    className={`h-3.5 w-3.5 text-white ${isSpeakingWord ? "animate-pulse" : ""}`}
-                  />
-                  <span key={`fc-listen-word-${isSpeakingWord ? "on" : "off"}`}>
-                    {isSpeakingWord ? "Playing Word…" : "Listen (Word)"}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    key={`fc-counter-${safeIndex}-${activeQueue.length}`}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 tabular-nums"
+                  >
+                    {`Card ${safeIndex + 1} of ${activeQueue.length}`}
                   </span>
-                </button>
-                {currentCard.exampleDe && (
                   <button
                     type="button"
-                    onClick={(e) => handleListen(e, currentCard.exampleDe, "sentence")}
-                    className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-[#0F4C81] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] transition hover:bg-indigo-100 active:scale-[0.98] shadow-2xs"
-                    title="Hear the full German example sentence (de-DE)"
+                    onClick={(e) => handleListen(e, undefined, "word")}
+                    className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] transition hover:bg-slate-800 active:scale-[0.98] shadow-sm"
+                    title="Listen to the German word (de-DE)"
                   >
                     <Volume2
-                      className={`h-3.5 w-3.5 text-[#0F4C81] ${
-                        isSpeakingSentence ? "animate-pulse" : ""
-                      }`}
+                      className={`h-3.5 w-3.5 text-white ${isSpeakingWord ? "animate-pulse" : ""}`}
                     />
-                    <span key={`fc-listen-sent-${isSpeakingSentence ? "on" : "off"}`}>
-                      {isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}
+                    <span key={`fc-listen-word-${isSpeakingWord ? "on" : "off"}`}>
+                      {isSpeakingWord ? "Playing Word…" : "Listen (Word)"}
                     </span>
                   </button>
+                  {currentCard.exampleDe && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleListen(e, currentCard.exampleDe, "sentence")}
+                      className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-[#0F4C81] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] transition hover:bg-indigo-100 active:scale-[0.98] shadow-2xs"
+                      title="Hear the full German example sentence (de-DE)"
+                    >
+                      <Volume2
+                        className={`h-3.5 w-3.5 text-[#0F4C81] ${
+                          isSpeakingSentence ? "animate-pulse" : ""
+                        }`}
+                      />
+                      <span key={`fc-listen-sent-${isSpeakingSentence ? "on" : "off"}`}>
+                        {isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Card Body: Animated 3D-feel Flip Transition */}
+              <div className="pointer-events-none my-5">
+                <AnimatePresence mode="wait" initial={false}>
+                  {!isFlipped ? (
+                    <motion.div
+                      key={`fc-front-${cardKey}`}
+                      initial={shouldReduceMotion ? false : { opacity: 0, rotateX: -8, y: 6 }}
+                      animate={{ opacity: 1, rotateX: 0, y: 0 }}
+                      exit={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, rotateX: 8, y: -6 }}
+                      transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
+                      className="space-y-5"
+                    >
+                      <div className="text-center space-y-2.5 pt-2">
+                        <p className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-snug text-slate-950 break-words hyphens-auto">
+                          <span key={`fc-front-text-${cardKey}`}>
+                            {currentCard.frontText || currentCard.german}
+                          </span>
+                        </p>
+                        {currentCard.phonetic && (
+                          <p className="text-xs sm:text-sm font-medium text-slate-500 italic">
+                            <span key={`fc-phonetic-${cardKey}`}>
+                              {`Pronunciation: [${currentCard.phonetic}]`}
+                            </span>
+                          </p>
+                        )}
+
+                        {/* Crystal-Clear Front English Meaning: Quick-Peek Button or Visible Pill */}
+                        <div className="pt-1 flex justify-center pointer-events-auto">
+                          {showEnglishOnFront || peekedCardId === currentCard.id ? (
+                            <div className="inline-flex max-w-xl flex-col items-center gap-1 rounded-2xl border border-indigo-200 bg-indigo-50/90 px-4 py-2.5 text-center shadow-2xs">
+                              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-700">
+                                ENGLISH MEANING
+                              </span>
+                              <span className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+                                {currentCard.english || currentCard.backText}
+                              </span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPeekedCardId(currentCard.id);
+                              }}
+                              className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/75 px-3.5 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition shadow-2xs"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>Peek English Meaning</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* German Example Sentence + English Translation directly below */}
+                      {(currentCard.exampleDe || currentCard.exampleTranslation) && (
+                        <div
+                          key={`fc-front-ex-${cardKey}`}
+                          className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 space-y-1.5 text-left"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
+                              EXAMPLE IN REAL GERMAN LIFE
+                            </p>
+                            {currentCard.exampleDe && (
+                              <button
+                                type="button"
+                                onClick={(e) => handleListen(e, currentCard.exampleDe, "sentence")}
+                                className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition shadow-2xs"
+                              >
+                                <Volume2
+                                  className={`h-3.5 w-3.5 text-[#0F4C81] ${
+                                    isSpeakingSentence ? "animate-pulse" : ""
+                                  }`}
+                                />
+                                <span>
+                                  {isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                          {currentCard.exampleDe && (
+                            <p className="text-sm sm:text-base font-semibold text-slate-900">
+                              <span key={`fc-front-exde-${cardKey}`}>
+                                {currentCard.exampleDe}
+                              </span>
+                            </p>
+                          )}
+                          {currentCard.exampleTranslation && (
+                            <p className="text-xs sm:text-sm font-medium text-slate-600">
+                              <span key={`fc-front-exen-${cardKey}`}>
+                                {`English: ${currentCard.exampleTranslation}`}
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key={`fc-back-${cardKey}`}
+                      initial={shouldReduceMotion ? false : { opacity: 0, rotateX: 8, y: 6 }}
+                      animate={{ opacity: 1, rotateX: 0, y: 0 }}
+                      exit={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, rotateX: -8, y: -6 }}
+                      transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
+                      className="space-y-4"
+                    >
+                      {/* Compact German Word Reminder on Back */}
+                      <div className="text-center border-b border-slate-100 pb-3">
+                        <p className="text-lg sm:text-2xl font-extrabold text-slate-900">
+                          {currentCard.frontText || currentCard.german}
+                        </p>
+                        {currentCard.phonetic && (
+                          <p className="text-xs font-medium text-slate-500 italic">
+                            {`[${currentCard.phonetic}]`}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Box 1: HERO ENGLISH MEANING (Unmistakable Primary Answer) */}
+                      <div className="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/85 to-white p-4 sm:p-5 shadow-2xs">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-700">
+                          ENGLISH MEANING (PRIMARY)
+                        </p>
+                        <p className="mt-1.5 text-base sm:text-xl font-bold text-slate-950 leading-snug">
+                          <span key={`fc-back-en-${cardKey}`}>
+                            {currentCard.english || currentCard.backText}
+                          </span>
+                        </p>
+                      </div>
+
+                      {/* Box 2: German Example + English Translation directly below */}
+                      {(currentCard.exampleDe || currentCard.exampleTranslation) && (
+                        <div
+                          key={`fc-ex-box-${cardKey}`}
+                          className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 space-y-1.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
+                              EXAMPLE IN REAL GERMAN LIFE
+                            </p>
+                            {currentCard.exampleDe && (
+                              <button
+                                type="button"
+                                onClick={(e) => handleListen(e, currentCard.exampleDe, "sentence")}
+                                className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition shadow-2xs"
+                              >
+                                <Volume2
+                                  className={`h-3.5 w-3.5 text-[#0F4C81] ${
+                                    isSpeakingSentence ? "animate-pulse" : ""
+                                  }`}
+                                />
+                                <span>
+                                  {isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                          {currentCard.exampleDe && (
+                            <p className="text-sm sm:text-base font-semibold text-slate-900">
+                              <span key={`fc-ex-de-${cardKey}`}>
+                                {currentCard.exampleDe}
+                              </span>
+                            </p>
+                          )}
+                          {currentCard.exampleTranslation && (
+                            <p className="text-xs sm:text-sm font-medium text-slate-700">
+                              <span key={`fc-ex-tr-${cardKey}`}>
+                                {`English: ${currentCard.exampleTranslation}`}
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        {/* Box 3: ROMAN HINGLISH FIRST + DEVANAGARI */}
+                        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-800">
+                            ROMAN HINGLISH + HINDI ANCHOR
+                          </p>
+                          <p className="mt-1.5 text-xs sm:text-sm font-semibold text-slate-900 leading-relaxed">
+                            <span key={`fc-back-hi-${cardKey}`}>
+                              {currentCard.hindi}
+                            </span>
+                          </p>
+                        </div>
+
+                        {/* Box 4: Grammar & Exam Pro Tip */}
+                        {currentCard.grammarTip && (
+                          <div
+                            key={`fc-tip-${cardKey}`}
+                            className="text-xs sm:text-sm text-emerald-900 bg-emerald-50/90 border border-emerald-200 rounded-2xl p-4 font-medium leading-relaxed"
+                          >
+                            <span className="font-bold uppercase tracking-wider text-emerald-700 text-[10px] block mb-1">
+                              EXAM &amp; GRAMMAR PRO TIP
+                            </span>
+                            <span key={`fc-tip-text-${cardKey}`}>
+                              {currentCard.grammarTip}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Tap Hint Footer */}
+              <div className="flex items-center justify-between pt-4 border-t border-slate-100 text-xs pointer-events-none">
+                <span className="font-medium flex items-center gap-1.5 text-slate-500">
+                  <RotateCw
+                    className={`h-3.5 w-3.5 transition-transform duration-300 ${
+                      isFlipped ? "rotate-180 text-indigo-600" : ""
+                    }`}
+                  />
+                  <span key={`fc-hint-${isFlipped ? "back" : "front"}`}>
+                    {isFlipped
+                      ? "Tap card to return to German Front"
+                      : "Tap anywhere on card to flip for full English, Memory Anchor & Pro Tip"}
+                  </span>
+                </span>
+
+                {isMastered && (
+                  <span
+                    key={`fc-mastered-badge-${cardKey}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700"
+                  >
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>Mastered</span>
+                  </span>
                 )}
               </div>
-            </div>
-
-            {/* Card Body: Front or Back */}
-            <div className="pointer-events-none transition-all duration-300 ease-out my-5">
-              {!isFlipped ? (
-                <div key={`fc-front-${cardKey}`} className="space-y-5">
-                  <div className="text-center space-y-2 pt-2">
-                    <p className="text-2xl sm:text-4xl font-bold tracking-tight leading-snug text-slate-900 break-words hyphens-auto">
-                      <span key={`fc-front-text-${cardKey}`}>
-                        {currentCard.frontText || currentCard.german}
-                      </span>
-                    </p>
-                    {currentCard.phonetic && (
-                      <p className="text-xs sm:text-sm font-medium text-slate-500 italic">
-                        <span key={`fc-phonetic-${cardKey}`}>
-                          {`Pronunciation: [${currentCard.phonetic}]`}
-                        </span>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* German Example Sentence + Mandatory English Translation below it on Front too */}
-                  {(currentCard.exampleDe || currentCard.exampleTranslation) && (
-                    <div
-                      key={`fc-front-ex-${cardKey}`}
-                      className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 space-y-1.5 text-left"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
-                          EXAMPLE IN REAL GERMAN LIFE
-                        </p>
-                        {currentCard.exampleDe && (
-                          <button
-                            type="button"
-                            onClick={(e) => handleListen(e, currentCard.exampleDe, "sentence")}
-                            className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition shadow-2xs"
-                          >
-                            <Volume2
-                              className={`h-3.5 w-3.5 text-[#0F4C81] ${
-                                isSpeakingSentence ? "animate-pulse" : ""
-                              }`}
-                            />
-                            <span>
-                              {isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                      {currentCard.exampleDe && (
-                        <p className="text-sm sm:text-base font-semibold text-slate-900">
-                          <span key={`fc-front-exde-${cardKey}`}>
-                            {currentCard.exampleDe}
-                          </span>
-                        </p>
-                      )}
-                      {currentCard.exampleTranslation && (
-                        <p className="text-xs sm:text-sm font-medium text-slate-600">
-                          <span key={`fc-front-exen-${cardKey}`}>
-                            {`English: ${currentCard.exampleTranslation}`}
-                          </span>
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div key={`fc-back-${cardKey}`} className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Box 1: ENGLISH MEANING (Primary & Mandatory) */}
-                    <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-2xs">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-700">
-                        ENGLISH MEANING (PRIMARY)
-                      </p>
-                      <p className="mt-1.5 text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
-                        <span key={`fc-back-en-${cardKey}`}>
-                          {currentCard.backText || currentCard.english}
-                        </span>
-                      </p>
-                    </div>
-
-                    {/* Box 2: ROMAN HINGLISH FIRST + DEVANAGARI */}
-                    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-800">
-                        ROMAN HINGLISH + HINDI
-                      </p>
-                      <p className="mt-1.5 text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
-                        <span key={`fc-back-hi-${cardKey}`}>
-                          {currentCard.hindi}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Box 3: German Example + English Translation directly below */}
-                  {(currentCard.exampleDe || currentCard.exampleTranslation) && (
-                    <div
-                      key={`fc-ex-box-${cardKey}`}
-                      className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 space-y-1.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
-                          EXAMPLE IN REAL GERMAN LIFE
-                        </p>
-                        {currentCard.exampleDe && (
-                          <button
-                            type="button"
-                            onClick={(e) => handleListen(e, currentCard.exampleDe, "sentence")}
-                            className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition shadow-2xs"
-                          >
-                            <Volume2
-                              className={`h-3.5 w-3.5 text-[#0F4C81] ${
-                                isSpeakingSentence ? "animate-pulse" : ""
-                              }`}
-                            />
-                            <span>
-                              {isSpeakingSentence ? "Playing Sentence…" : "Hear Sentence"}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                      {currentCard.exampleDe && (
-                        <p className="text-sm sm:text-base font-semibold text-slate-900">
-                          <span key={`fc-ex-de-${cardKey}`}>
-                            {currentCard.exampleDe}
-                          </span>
-                        </p>
-                      )}
-                      {currentCard.exampleTranslation && (
-                        <p className="text-xs sm:text-sm font-medium text-slate-700">
-                          <span key={`fc-ex-tr-${cardKey}`}>
-                            {`English: ${currentCard.exampleTranslation}`}
-                          </span>
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Box 4: Grammar & Exam Pro Tip */}
-                  {currentCard.grammarTip && (
-                    <div
-                      key={`fc-tip-${cardKey}`}
-                      className="text-xs sm:text-sm text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 font-medium leading-relaxed"
-                    >
-                      <span className="font-bold uppercase tracking-wider text-emerald-700 text-[10px] block mb-0.5">
-                        EXAM & GRAMMAR PRO TIP
-                      </span>
-                      <span key={`fc-tip-text-${cardKey}`}>
-                        {currentCard.grammarTip}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Tap Hint Footer */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100 text-xs pointer-events-none">
-              <span className="font-medium flex items-center gap-1.5 text-slate-500">
-                <RotateCw
-                  className={`h-3.5 w-3.5 transition-transform duration-300 ${
-                    isFlipped ? "rotate-180 text-indigo-600" : ""
-                  }`}
-                />
-                <span key={`fc-hint-${isFlipped ? "back" : "front"}`}>
-                  {isFlipped
-                    ? "Tap card to return to German Front"
-                    : "Tap card to reveal English, Roman Hinglish & Grammar Tip"}
-                </span>
-              </span>
-
-              {isMastered && (
-                <span
-                  key={`fc-mastered-badge-${cardKey}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700"
-                >
-                  <CheckCircle2 className="h-3 w-3" />
-                  <span>Mastered</span>
-                </span>
-              )}
             </div>
           </div>
 

@@ -6,7 +6,6 @@ import {
   AlertCircle,
   Ban,
   BookOpen,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -14,9 +13,13 @@ import {
   Lock,
   RefreshCw,
   Sparkles,
-  XCircle,
 } from "lucide-react";
 import { AntiPiracyShield } from "@/components/AntiPiracyShield";
+import {
+  FocusQuestionStage,
+  type FocusStageFeedback,
+  type FocusStageQuestion,
+} from "@/components/FocusQuestionStage";
 import { MathText } from "@/components/MathText";
 import { ReaderAppNotice } from "@/components/ReaderAppNotice";
 import { WorkspaceSkeleton } from "@/components/WorkspaceStateCard";
@@ -113,6 +116,7 @@ interface GradedWorkbookItem {
   label: string;
   given: string;
   isCorrect: boolean;
+  correctOptionId?: string;
   correctAnswer: string;
   explanation: string;
 }
@@ -157,6 +161,8 @@ function FocusedWorkbookWorkspaceInner({
   const [workbook, setWorkbook] = useState<WorkbookClientView | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [itemFeedbackById, setItemFeedbackById] = useState<Record<string, FocusStageFeedback>>({});
+  const [checkingQuestionId, setCheckingQuestionId] = useState<string | null>(null);
   const [graded, setGraded] = useState<GradedWorkbookResponse | null>(null);
   const [grading, setGrading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -198,6 +204,8 @@ function FocusedWorkbookWorkspaceInner({
     setWorkbook(null);
     setCurrentPage(1);
     setAnswers({});
+    setItemFeedbackById({});
+    setCheckingQuestionId(null);
     setGraded(null);
     setGrading(false);
     setError(null);
@@ -417,6 +425,17 @@ function FocusedWorkbookWorkspaceInner({
         if (res.ok) {
           const data = (await res.json()) as GradedWorkbookResponse;
           setGraded(data);
+          const nextFb: Record<string, FocusStageFeedback> = {};
+          for (const item of data.items || []) {
+            nextFb[item.id] = {
+              isCorrect: item.isCorrect,
+              correctId: item.correctOptionId,
+              correctText: item.correctAnswer,
+              givenText: item.given,
+              explanation: item.explanation,
+            };
+          }
+          setItemFeedbackById((prev) => ({ ...prev, ...nextFb }));
           feedWorkbookMistakesToDna(data);
           return;
         }
@@ -453,6 +472,7 @@ function FocusedWorkbookWorkspaceInner({
             label: q.label,
             given,
             isCorrect,
+            correctOptionId: q.type === "mcq" ? expectedList[0] || "" : undefined,
             correctAnswer: displayCorrect,
             explanation: q.explanation || "",
           };
@@ -468,10 +488,87 @@ function FocusedWorkbookWorkspaceInner({
           items: gradedItems,
         };
         setGraded(localResult);
+        const nextFb: Record<string, FocusStageFeedback> = {};
+        for (const item of gradedItems) {
+          nextFb[item.id] = {
+            isCorrect: item.isCorrect,
+            correctId: item.correctOptionId,
+            correctText: item.correctAnswer,
+            givenText: item.given,
+            explanation: item.explanation,
+          };
+        }
+        setItemFeedbackById((prev) => ({ ...prev, ...nextFb }));
         feedWorkbookMistakesToDna(localResult);
       }
     } finally {
       setGrading(false);
+    }
+  };
+
+  const handleCheckSingleQuestion = async (qId: string, val: string) => {
+    const cleanVal = (val || "").trim();
+    if (!cleanVal) return;
+    setCheckingQuestionId(qId);
+    const nextAnswers = { ...answers, [qId]: val };
+
+    try {
+      try {
+        const res = await fetch(`/api/workbooks/${encodeURIComponent(workbookId)}`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ answers: nextAnswers, questionId: qId }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as GradedWorkbookResponse;
+          const item = (data.items || [])[0];
+          if (item) {
+            setItemFeedbackById((prev) => ({
+              ...prev,
+              [qId]: {
+                isCorrect: item.isCorrect,
+                correctId: item.correctOptionId,
+                correctText: item.correctAnswer,
+                givenText: item.given,
+                explanation: item.explanation,
+              },
+            }));
+            return;
+          }
+        }
+      } catch {
+        // Offline or network issue — fall through to client-side check if answer metadata exists
+      }
+
+      const q = (workbook?.questions || []).find((it) => it.id === qId);
+      if (q && q.answer !== undefined) {
+        const expectedList = Array.isArray(q.answer) ? q.answer : q.answer ? [q.answer] : [];
+        const isCorrect = expectedList.some(
+          (exp) =>
+            exp.trim().toLowerCase().replace(/[.!?]+$/g, "") ===
+            cleanVal.toLowerCase().replace(/[.!?]+$/g, ""),
+        );
+        const displayCorrect =
+          q.type === "mcq" && q.options
+            ? (() => {
+                const opt = q.options.find((o) => o.id === expectedList[0]);
+                return opt ? `${opt.id.toUpperCase()}) ${opt.text}` : expectedList[0] || "";
+              })()
+            : expectedList[0] || "";
+        setItemFeedbackById((prev) => ({
+          ...prev,
+          [qId]: {
+            isCorrect,
+            correctId: q.type === "mcq" ? expectedList[0] || "" : undefined,
+            correctText: displayCorrect,
+            givenText: cleanVal,
+            explanation: q.explanation || "",
+          },
+        }));
+      }
+    } finally {
+      setCheckingQuestionId((curr) => (curr === qId ? null : curr));
     }
   };
 
@@ -1018,138 +1115,53 @@ function FocusedWorkbookWorkspaceInner({
                   </div>
                 </div>
 
-                <div className="max-h-[560px] space-y-3.5 overflow-y-auto pr-1">
-                  {(Array.isArray(workbook?.questions) ? workbook.questions : []).map((q) => {
-                    if (!q) return null;
-                    const val = answers[q.id] || "";
-                    const gradedItem = (graded?.items || []).find((it) => it.id === q.id);
-
-                    return (
-                      <div
-                        key={q.id}
-                        className={`rounded-xl border p-4 text-xs transition ${
-                          gradedItem
-                            ? gradedItem.isCorrect
-                              ? "border-emerald-300 bg-emerald-50/70"
-                              : "border-amber-300 bg-amber-50/70"
-                            : "border-slate-200 bg-slate-50/60"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span key={`q-lbl-${q.id}`} className="font-semibold text-slate-900">{q.label}</span>
-                          <span key={`q-page-${q.id}`} className="text-[10px] font-medium text-slate-500">
-                            {`Teil ${q.page || 1}`}
-                          </span>
-                        </div>
-
-                        <div className="mt-1.5 text-xs font-medium text-slate-800 overflow-x-auto">
-                          <span key={`q-prompt-${q.id}`}>
-                            {isStk ? <MathText text={q.prompt} /> : q.prompt}
-                          </span>
-                        </div>
-
-                        {q.type === "mcq" && Array.isArray(q.options) && q.options.length > 0 ? (
-                          <div className="mt-2.5 grid grid-cols-1 gap-2">
-                            {(q.options || []).map((opt) => {
-                              const active = val === opt.id;
-                              return (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  onClick={() => setAnswer(q.id, opt.id)}
-                                  className={`relative z-20 text-left rounded-lg border px-3 py-2 text-xs font-semibold transition cursor-pointer overflow-x-auto ${
-                                    active
-                                      ? "border-slate-900 bg-slate-900 text-white shadow-xs"
-                                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 shadow-xs"
-                                  }`}
-                                >
-                                  <span className="mr-2 uppercase font-mono">{`${opt.id})`}</span>
-                                  <span key={`opt-text-${q.id}-${opt.id}`}>
-                                    {isStk ? <MathText text={opt.text} /> : opt.text}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="mt-2.5 space-y-1.5">
-                            <div className="flex items-center gap-1">
-                              {(MINI_UMLAUTS || []).map((u) => (
-                                <button
-                                  key={u}
-                                  type="button"
-                                  onClick={() => setAnswer(q.id, val + u)}
-                                  className="relative z-20 rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-slate-700 hover:bg-slate-900 hover:text-white transition shadow-xs cursor-pointer"
-                                >
-                                  <span>{u}</span>
-                                </button>
-                              ))}
-                            </div>
-                            <input
-                              type="text"
-                              value={val}
-                              onChange={(e) => setAnswer(q.id, e.target.value)}
-                              placeholder="Ihre Lösung eingeben…"
-                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                            />
-                          </div>
-                        )}
-
-                        {gradedItem && (
-                          <div key={`graded-${q.id}`} className="mt-2.5 rounded-lg border border-slate-200 bg-white p-2.5 text-[11px] space-y-1 shadow-xs">
-                            <div className="flex items-center gap-1.5 font-semibold">
-                              {gradedItem.isCorrect ? (
-                                <span key={`graded-ok-${q.id}`} className="inline-flex items-center gap-1 text-emerald-700">
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  <span>Richtig!</span>
-                                </span>
-                              ) : (
-                                <span key={`graded-err-${q.id}`} className="inline-flex items-center gap-1 text-amber-700 flex-wrap">
-                                  <XCircle className="h-3.5 w-3.5 shrink-0" />
-                                  <span>
-                                    Lösung:{" "}
-                                    {isStk ? (
-                                      <MathText text={gradedItem.correctAnswer} />
-                                    ) : (
-                                      gradedItem.correctAnswer
-                                    )}
-                                  </span>
-                                </span>
-                              )}
-                            </div>
-                            {gradedItem.explanation && (
-                              <div className="text-slate-600 german-reading leading-relaxed whitespace-pre-line overflow-x-auto">
-                                <span key={`graded-exp-${q.id}`}>
-                                  {isStk ? (
-                                    <MathText text={gradedItem.explanation} />
-                                  ) : (
-                                    gradedItem.explanation
-                                  )}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
                 {(workbook.questions || []).length > 0 ? (
-                  <button
-                    type="button"
-                    disabled={grading}
-                    onClick={handleGrade}
-                    className="relative z-20 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-slate-800 shadow-sm disabled:opacity-50 cursor-pointer"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    <span key={`grade-btn-${grading ? "busy" : "idle"}`}>
-                      {grading ? "Prüfe Antworten…" : "Antwortblatt jetzt auswerten"}
-                    </span>
-                  </button>
+                  <div className="space-y-4">
+                    <FocusQuestionStage
+                      stageKey={`wb-${workbook.id}`}
+                      eyebrow={`${(levelHint || workbook.level || "GTF").toUpperCase()} FOCUS STAGE`}
+                      questions={(workbook.questions || []).map(
+                        (q): FocusStageQuestion => ({
+                          id: q.id,
+                          label: q.label,
+                          prompt: q.prompt,
+                          kind:
+                            q.type === "mcq" && Array.isArray(q.options) && q.options.length > 0
+                              ? "mcq"
+                              : "text",
+                          options: q.options,
+                          badge: `Part ${q.page || 1}`,
+                        }),
+                      )}
+                      answers={answers}
+                      onSelectAnswer={setAnswer}
+                      feedbackById={itemFeedbackById}
+                      checkingId={checkingQuestionId}
+                      onCheckQuestion={handleCheckSingleQuestion}
+                      instantCheck={true}
+                      enableMath={isStk}
+                      umlauts={MINI_UMLAUTS}
+                      onFinishStage={() => {
+                        void handleGrade();
+                      }}
+                      finishLabel={grading ? "Scoring Lesson…" : "Finish & Score Lesson"}
+                    />
+
+                    <button
+                      type="button"
+                      disabled={grading}
+                      onClick={handleGrade}
+                      className="relative z-20 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-slate-700 transition hover:bg-slate-900 hover:text-white disabled:opacity-50 cursor-pointer"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span key={`grade-btn-${grading ? "busy" : "idle"}`}>
+                        {grading ? "Scoring All Answers…" : "Submit & Record Lesson Score"}
+                      </span>
+                    </button>
+                  </div>
                 ) : (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                    Interaktive Prüfungsaufgaben für dieses Arbeitsheft folgen in Kürze (Coming Soon).
+                    Interactive practice questions for this lesson are coming soon.
                   </div>
                 )}
               </div>

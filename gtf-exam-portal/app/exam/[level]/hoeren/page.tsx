@@ -18,6 +18,11 @@ import {
   Volume2,
 } from "lucide-react";
 import { ExamHeader } from "@/components/ExamHeader";
+import {
+  FocusQuestionStage,
+  type FocusStageFeedback,
+  type FocusStageQuestion,
+} from "@/components/FocusQuestionStage";
 import { HoerenShadowingStudio } from "@/components/HoerenShadowingStudio";
 import {
   WorkspaceErrorState,
@@ -68,6 +73,8 @@ function HoerenExamPageInner() {
   const [progressPct, setProgressPct] = useState(0);
   const [showTranscript, setShowTranscript] = useState(false);
   const [showTrapGuide, setShowTrapGuide] = useState(false);
+  const [feedbackById, setFeedbackById] = useState<Record<string, FocusStageFeedback>>({});
+  const [checkingId, setCheckingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -89,6 +96,8 @@ function HoerenExamPageInner() {
   useEffect(() => {
     setActiveTeilIdx(0);
     setShowTranscript(false);
+    setFeedbackById({});
+    setCheckingId(null);
     setLoading(true);
     setFetchError(null);
     const state = loadExamState(level, undefined, testId);
@@ -356,10 +365,57 @@ function HoerenExamPageInner() {
     const fresh = resetExamSection(level, "hoeren", undefined, testId);
     setAnswers(fresh.hoerenAnswers);
     setPlayCounts(fresh.hoerenPlayCounts);
+    setFeedbackById({});
+    setCheckingId(null);
     setSectionExpired(false);
     setIsPlaying(false);
     setCurrentTime(0);
     setProgressPct(0);
+  };
+
+  const handleCheckHoerenItem = async (itemId: string, given: string) => {
+    if (isExamMode || !given.trim()) return;
+    setCheckingId(itemId);
+    try {
+      const res = await fetch("/api/exam/check-item", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          level,
+          testId,
+          section: "hoeren",
+          itemId,
+          given,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          isCorrect: boolean;
+          correctId?: string;
+          correctText: string;
+          givenText?: string;
+          explanation?: string;
+        };
+        if (data?.ok) {
+          setFeedbackById((prev) => ({
+            ...prev,
+            [itemId]: {
+              isCorrect: data.isCorrect,
+              correctId: data.correctId,
+              correctText: data.correctText,
+              givenText: data.givenText,
+              explanation: data.explanation,
+            },
+          }));
+        }
+      }
+    } catch {
+      // keep answer saved cleanly offline
+    } finally {
+      setCheckingId((curr) => (curr === itemId ? null : curr));
+    }
   };
 
   const answeredInSection = Object.keys(answers).length;
@@ -554,70 +610,41 @@ function HoerenExamPageInner() {
                 />
               )}
 
-            {/* QUESTIONS FOR ACTIVE HÖREN TEIL */}
-            <div className="grid gap-4 md:grid-cols-2">
-              {(currentTeil.questions || []).map((q) => {
-                const selected = answers[q.id];
-                return (
-                  <div
-                    key={q.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm text-slate-900 transition-all"
-                  >
-                    <p className="text-sm font-bold text-slate-900 german-reading">{q.prompt}</p>
-
-                    {q.type === "richtig_falsch" ? (
-                      <div className="mt-4 flex gap-3">
-                        {(["richtig", "falsch"] as const).map((choice) => {
-                          const active = selected === choice;
-                          return (
-                            <button
-                              key={choice}
-                              type="button"
-                              onClick={() => setAnswer(q.id, choice)}
-                              className={`relative z-20 flex-1 rounded-xl border py-2.5 text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
-                                active
-                                  ? "border-slate-900 bg-slate-900 text-white shadow-xs"
-                                  : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                              }`}
-                            >
-                              {choice}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="mt-4 space-y-2">
-                        {(q.options || []).map((opt) => {
-                          const active = selected === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setAnswer(q.id, opt.id)}
-                              className={`relative z-20 flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition sm:text-sm cursor-pointer ${
-                                active
-                                  ? "border-slate-900 bg-slate-900 text-white shadow-xs"
-                                  : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 hover:text-slate-900"
-                              }`}
-                            >
-                              <span
-                                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-bold uppercase ${
-                                  active
-                                    ? "bg-white text-slate-900"
-                                    : "bg-white text-slate-700 border border-slate-200"
-                                }`}
-                              >
-                                {opt.id}
-                              </span>
-                              <span>{opt.text}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+            {/* FOCUS STAGE QUESTIONS FOR ACTIVE HÖREN TEIL */}
+            <div className="mx-auto w-full max-w-3xl">
+              <FocusQuestionStage
+                stageKey={`hoeren-${testId}-${currentTeil.id}-${isExamMode ? "exam" : "practice"}`}
+                eyebrow={isExamMode ? "EXAM MODE · HÖREN" : "PRACTICE FOCUS STAGE · HÖREN"}
+                questions={(currentTeil.questions || []).map(
+                  (q): FocusStageQuestion => ({
+                    id: q.id,
+                    label: currentTeil.title,
+                    prompt: q.prompt,
+                    kind: q.type === "richtig_falsch" ? "richtig_falsch" : "mcq",
+                    options: q.type === "mcq" ? q.options : undefined,
+                    badge: q.type === "richtig_falsch" ? "Richtig / Falsch" : "Listening MCQ",
+                  }),
+                )}
+                answers={answers}
+                onSelectAnswer={setAnswer}
+                feedbackById={isExamMode ? undefined : feedbackById}
+                checkingId={isExamMode ? null : checkingId}
+                onCheckQuestion={isExamMode ? undefined : handleCheckHoerenItem}
+                instantCheck={!isExamMode}
+                disabled={isExamMode && sectionExpired}
+                onFinishStage={() => {
+                  if (activeTeilIdx < teile.length - 1) {
+                    setActiveTeilIdx((idx) => idx + 1);
+                  } else {
+                    router.push(`/exam/${level}/schreiben${testQuery}`);
+                  }
+                }}
+                finishLabel={
+                  activeTeilIdx < teile.length - 1
+                    ? "Next Listening Part"
+                    : "Continue to Schreiben"
+                }
+              />
             </div>
 
             {/* Bottom Navigation & Progression Footer */}

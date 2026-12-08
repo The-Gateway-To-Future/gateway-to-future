@@ -11,11 +11,16 @@ import {
   B1_JOB_INTERVIEW_PHRASES_DECK,
   B2_ACADEMIC_CONNECTORS_DECK,
   CEFR_LEVEL_FLASHCARD_POOLS,
+  GRAMMAR_PILLAR_FLASHCARD_DECKS,
   PFLEGE_STATION_HANDOVER_DECK,
   STUDIENKOLLEG_SCIENTIFIC_DECK,
 } from "@/lib/flashcard-decks-data";
-import { C1_HOCHSCHULE_EXECUTIVE_DECK } from "@/lib/content-expansion/c1-curriculum";
+import {
+  C1_GRAMMAR_PILLARS,
+  C1_HOCHSCHULE_EXECUTIVE_DECK,
+} from "@/lib/content-expansion/c1-curriculum";
 import { getCoreLabById } from "@/lib/curriculum-labs";
+import { LESSON_ENGLISH_CATALOG } from "@/lib/lesson-english-catalog";
 import type { FlashcardDeckItem } from "@/lib/types";
 
 export const SERVER_TRACK_FLASHCARD_DECKS: Record<
@@ -84,8 +89,54 @@ function detectTrackPoolKey(title: string, trackHint?: string): string {
   return "a1";
 }
 
+const GERMAN_EXAM_PROMPT_PATTERN =
+  /^(Ergänzen Sie|Wählen Sie|Welche |Was sagt|Was bedeutet|Wie lautet|Markieren Sie|Lesen Sie|Hören Sie|Der männliche|Die Rechnung|Die Verkäuferin|Eine Anzeige)\b/i;
+
+export function isGenuineEnglishMeaning(
+  english?: string | null,
+  german?: string | null,
+): boolean {
+  const cleanEn = (english || "").trim();
+  if (!cleanEn) return false;
+  if (german && cleanEn.toLowerCase() === german.trim().toLowerCase()) return false;
+  if (GERMAN_EXAM_PROMPT_PATTERN.test(cleanEn)) return false;
+  return true;
+}
+
+function getVerifiedLevelCardPool(levelKey: string): FlashcardDeckItem[] {
+  const norm = (levelKey || "a1").toLowerCase().trim();
+  const candidates: FlashcardDeckItem[] = [];
+
+  if (norm === "c1") {
+    candidates.push(
+      ...C1_HOCHSCHULE_EXECUTIVE_DECK,
+      ...C1_GRAMMAR_PILLARS.flatMap((pillar) => pillar.flashcards || []),
+    );
+  } else {
+    const basePool = CEFR_LEVEL_FLASHCARD_POOLS[norm] || A1_GREETINGS_BASICS_DECK;
+    candidates.push(...basePool);
+    for (const [key, cards] of Object.entries(GRAMMAR_PILLAR_FLASHCARD_DECKS)) {
+      if (key.startsWith(`${norm}-`) && Array.isArray(cards)) {
+        candidates.push(...cards);
+      }
+    }
+  }
+
+  return candidates.filter((c) => isGenuineEnglishMeaning(c.english || c.backText, c.german));
+}
+
 function normalizeServerTrilingualCard(card: FlashcardDeckItem): FlashcardDeckItem {
-  const englishMain = (card.english || card.backText || card.german || "").trim();
+  const candidateEn = (card.english || "").trim();
+  const candidateBack = (card.backText || "").trim();
+  const candidateExEn = (card.exampleTranslation || "").trim();
+  const englishMain = isGenuineEnglishMeaning(candidateEn, card.german)
+    ? candidateEn
+    : isGenuineEnglishMeaning(candidateBack, card.german)
+      ? candidateBack
+      : isGenuineEnglishMeaning(candidateExEn, card.german)
+        ? candidateExEn
+        : "Core German expression — see example sentence and tip.";
+
   const rawHindi = (card.hindi || "").trim();
   const startsWithRoman = /^[A-Za-z0-9'"(/\-]/.test(rawHindi);
   const formattedHindi = rawHindi
@@ -96,13 +147,12 @@ function normalizeServerTrilingualCard(card: FlashcardDeckItem): FlashcardDeckIt
 
   const exampleDe = (card.exampleDe || "").trim();
   const exampleTranslation =
-    (card.exampleTranslation || "").trim() ||
-    (exampleDe ? `Example context for "${card.german}": ${englishMain}` : "");
+    candidateExEn || (exampleDe ? `Example context for "${card.german}": ${englishMain}` : "");
 
   return {
     ...card,
     english: englishMain,
-    backText: card.backText || englishMain,
+    backText: isGenuineEnglishMeaning(candidateBack, card.german) ? candidateBack : englishMain,
     frontText: card.frontText || card.german,
     hindi: formattedHindi,
     exampleDe,
@@ -185,43 +235,61 @@ export function resolveTopicFlashcardDeckServer(params: {
     const labSlug = topicId.slice("vocab-".length);
     const lab = getCoreLabById(labSlug, levelKey);
     const deckTitle = matchedTopicTitle || lab?.title || `${levelKey.toUpperCase()} Lab Vocabulary`;
-    if (!lab) {
+    const verifiedPool = getVerifiedLevelCardPool(flashcardKey);
+
+    if (!lab && verifiedPool.length === 0) {
       return {
         title: deckTitle,
         cards: buildServerTrilingualDeck(coreConfig.deck, flashcardKey, deckTitle),
       };
     }
 
-    const labCards: FlashcardDeckItem[] = (lab.questions || []).slice(0, 12).map((q, idx) => {
-      const answerStr = Array.isArray(q.answer) ? q.answer[0] : q.answer || "";
-      const chosenOption =
-        q.type === "mcq" && Array.isArray(q.options)
-          ? q.options.find((o) => o.id === answerStr)?.text || answerStr
-          : answerStr;
-      const germanTerm = chosenOption || q.label || lab.title;
-      const englishMeaning = q.prompt || lab.subtitle;
-      const rawExpl = (q.explanation || "").trim();
-      const hinglishLine = /^[A-Za-z0-9'"(/\-]/.test(rawExpl)
-        ? rawExpl
-        : `Lab ${lab.level.toUpperCase()} Concept: ${englishMeaning} (${rawExpl || lab.title})`;
-      return {
-        id: `${lab.id}-vc-${idx + 1}`,
-        german: germanTerm,
-        category: q.label || lab.topics[0] || "Wortschatz",
-        english: englishMeaning,
-        hindi: hinglishLine,
-        exampleDe: q.prompt || lab.title,
-        exampleTranslation: chosenOption
-          ? `Key term / Answer: ${chosenOption} — ${lab.subtitle}`
-          : lab.subtitle,
-        grammarTip:
-          rawExpl || `Exam focus for ${lab.level.toUpperCase()} (${lab.topics[0] || "Wortschatz"}).`,
-      };
+    const validLabCards = (lab?.flashcards || []).filter((c) =>
+      isGenuineEnglishMeaning(c.english || c.backText, c.german),
+    );
+
+    const catalogEntry = LESSON_ENGLISH_CATALOG[labSlug];
+    const searchKeywords = Array.from(
+      new Set(
+        [lab?.title, ...(lab?.topics || []), catalogEntry?.title, catalogEntry?.subtitle]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .replace(/[^a-zäöüß0-9]+/gi, " ")
+          .split(" ")
+          .filter((w) => w.length >= 4),
+      ),
+    );
+
+    // Deterministic rotation offset per topicId so sequential vocabulary lessons show distinct cards
+    let topicSeed = 0;
+    for (let i = 0; i < topicId.length; i++) {
+      topicSeed += topicId.charCodeAt(i);
+    }
+    const poolLen = Math.max(1, verifiedPool.length);
+    const rotatedPool = verifiedPool.map(
+      (_, idx) => verifiedPool[(idx + (topicSeed % poolLen)) % poolLen],
+    );
+
+    const rankedPool = [...rotatedPool].sort((a, b) => {
+      const textA = `${a.category} ${a.german} ${a.english} ${a.exampleDe}`.toLowerCase();
+      const textB = `${b.category} ${b.german} ${b.english} ${b.exampleDe}`.toLowerCase();
+      let scoreA = 0;
+      let scoreB = 0;
+      for (const kw of searchKeywords) {
+        if (textA.includes(kw)) scoreA += 1;
+        if (textB.includes(kw)) scoreB += 1;
+      }
+      return scoreB - scoreA;
     });
 
     return {
       title: deckTitle,
-      cards: buildServerTrilingualDeck([...labCards, ...coreConfig.deck], flashcardKey, deckTitle),
+      cards: buildServerTrilingualDeck(
+        [...validLabCards, ...rankedPool, ...coreConfig.deck],
+        flashcardKey,
+        deckTitle,
+      ),
     };
   }
 
