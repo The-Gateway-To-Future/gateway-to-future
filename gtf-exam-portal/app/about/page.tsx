@@ -6,6 +6,7 @@ import { BreadcrumbHeader, HEADER_IMAGES } from "@/components/BreadcrumbHeader";
 import { CeoPortraitCard } from "@/components/CeoPortraitCard";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { WebOnly } from "@/components/ReaderAppNotice";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { BRAND } from "@/lib/config";
 
 export const metadata: Metadata = {
@@ -138,7 +139,7 @@ export default function AboutPage() {
                   href="/pricing"
                   className="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition"
                 >
-                  Explore Programs
+                  {FREE_ACCESS_MODE ? "Free Student Access" : "Explore Programs"}
                 </Link>
               </WebOnly>
             </div>

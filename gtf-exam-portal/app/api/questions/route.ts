@@ -1,3 +1,4 @@
+import { isFreeAccessEnabled } from "@/lib/access";
 import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
@@ -57,7 +58,7 @@ export async function GET(req: Request) {
   const bankParam = searchParams.get("bank");
   const userEmail = auth.session.email;
 
-  const isFreeLaunch = process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true";
+  const isFreeAccess = isFreeAccessEnabled();
 
   // Direct sanitized question bank lookup (answers & solutions ALWAYS stripped)
   if (bankParam) {
@@ -82,7 +83,7 @@ export async function GET(req: Request) {
 
   try {
     const rawTest = getServerExamTest(level, testId);
-    if (!isFreeLaunch && !rawTest.isFree) {
+    if (!isFreeAccess && !rawTest.isFree) {
       const unlocked = await getUnlockedProductSlugs(userEmail, auth.session.uid);
       if (rawTest.productSlug && !unlocked.has(rawTest.productSlug)) {
         return NextResponse.json(

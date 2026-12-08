@@ -12,6 +12,7 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { WebOnly } from "@/components/ReaderAppNotice";
 import { useAuth } from "@/lib/auth-context";
 import { shuffleCorrectIdSequence } from "@/lib/exam/shuffle-options";
@@ -435,29 +436,31 @@ export function DiagnosticSnapshotFlow({
               </div>
             </div>
 
-            {/* Calm, Non-Pushy Optional Pack Guidance (WebOnly for Play Store / App Store Compliance) */}
-            <WebOnly>
-              <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5 min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    OPTIONAL STRUCTURED PACK FIT · {triage.recommendedPack.formattedPrice}
-                  </p>
-                  <p className="text-xs font-bold text-slate-900">
-                    {triage.recommendedPack.title}
-                  </p>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {triage.recommendedPack.calmReason}
-                  </p>
+            {/* Calm, Non-Pushy Optional Pack Guidance (WebOnly for Play Store / App Store Compliance, hidden in Free Access Mode) */}
+            {!FREE_ACCESS_MODE && (
+              <WebOnly>
+                <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      OPTIONAL STRUCTURED PACK FIT · {triage.recommendedPack.formattedPrice}
+                    </p>
+                    <p className="text-xs font-bold text-slate-900">
+                      {triage.recommendedPack.title}
+                    </p>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {triage.recommendedPack.calmReason}
+                    </p>
+                  </div>
+                  <Link
+                    href={triage.recommendedPack.href}
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-[#0F4C81] hover:bg-slate-50 transition-colors"
+                  >
+                    <span>View Pack Details</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
                 </div>
-                <Link
-                  href={triage.recommendedPack.href}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-[#0F4C81] hover:bg-slate-50 transition-colors"
-                >
-                  <span>View Pack Details</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            </WebOnly>
+              </WebOnly>
+            )}
           </div>
         )}
       </div>

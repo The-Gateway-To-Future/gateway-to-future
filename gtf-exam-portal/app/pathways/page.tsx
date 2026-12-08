@@ -7,6 +7,7 @@ import { SubdivisionCard, type SubdivisionTheme } from "@/components/Subdivision
 import { PathwayReadinessEngine } from "@/components/PathwayReadinessEngine";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { WebOnly } from "@/components/ReaderAppNotice";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { BRAND } from "@/lib/config";
 
 interface PlanStage {
@@ -105,9 +106,13 @@ export default function PathwaysPlanPage() {
         <BreadcrumbHeader
           breadcrumbs={[
             { label: "Home", href: "/dashboard" },
-            { label: "My Plan" },
+            { label: FREE_ACCESS_MODE ? "Roadmap" : "My Plan" },
           ]}
-          eyebrow="MY PLAN · GUIDED PROGRESSION"
+          eyebrow={
+            FREE_ACCESS_MODE
+              ? "STUDY ROADMAP · GUIDED PROGRESSION"
+              : "MY PLAN · GUIDED PROGRESSION"
+          }
           title="Your Germany Roadmap."
           subtitle="Every milestone navigates cleanly to its own dedicated folder — from A1 fundamentals to Studienkolleg admission and German hospital careers."
           theme="hub"
@@ -140,10 +145,12 @@ export default function PathwaysPlanPage() {
               }
             >
               <Link
-                href="/pricing#consultation-booking"
+                href={FREE_ACCESS_MODE ? "/pricing" : "/pricing#consultation-booking"}
                 className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-800 shadow-xs hover:border-slate-400 active:scale-[0.98] transition-all duration-150"
               >
-                <span>Book Paid Consultation</span>
+                <span>
+                  {FREE_ACCESS_MODE ? "Live Cohorts & Counseling" : "Book Paid Consultation"}
+                </span>
               </Link>
             </WebOnly>
           </div>

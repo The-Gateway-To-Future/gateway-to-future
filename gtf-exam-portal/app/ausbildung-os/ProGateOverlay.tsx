@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Crown, FileText, Lock, Sparkles, Unlock } from "lucide-react";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { ReaderAppNotice } from "@/components/ReaderAppNotice";
 import { useIsNativeApp } from "@/lib/use-native-platform";
 
@@ -33,12 +34,29 @@ export function ProGateOverlay({
       <div className="space-y-6">
         <div className="no-print ausbildung-print-hide rounded-2xl border border-emerald-400/35 bg-gradient-to-r from-emerald-500/15 via-[#0A1628] to-[#0D1017] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-300">
-            <Unlock className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span>Ausbildung OS Pro · Unlocked</span>
+            {FREE_ACCESS_MODE ? (
+              <>
+                <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" />
+                <span>Ausbildung OS · Free Student Access Active</span>
+              </>
+            ) : (
+              <>
+                <Unlock className="h-4 w-4 text-emerald-400 shrink-0" />
+                <span>Ausbildung OS Pro · Unlocked</span>
+              </>
+            )}
           </div>
           <span className="inline-flex items-center gap-1 rounded-full border border-[#FFD166]/40 bg-[#FFD166]/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFD166]">
-            <Crown className="h-3 w-3" />
-            <span>Bewerbungsmappe PDF &amp; Tracker Active</span>
+            {FREE_ACCESS_MODE ? (
+              <Check className="h-3 w-3" />
+            ) : (
+              <Crown className="h-3 w-3" />
+            )}
+            <span>
+              {FREE_ACCESS_MODE
+                ? "DIN 5008 Bewerbungsmappe & Tracker Unlocked"
+                : "Bewerbungsmappe PDF & Tracker Active"}
+            </span>
           </span>
         </div>
 
@@ -47,16 +65,44 @@ export function ProGateOverlay({
     );
   }
 
+  if (FREE_ACCESS_MODE) {
+    return (
+      <div className="no-print ausbildung-print-hide relative rounded-3xl border border-white/[0.08] bg-[#060B16]/95 p-5 sm:p-8 shadow-glass-modal backdrop-blur-xl overflow-hidden space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-emerald-300">
+              <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+              <span>100% Free Student Access</span>
+            </div>
+            <h2 className="gtf-display text-xl sm:text-2xl font-bold tracking-[-0.03em] text-white">
+              Sign In to Open DIN 5008 Bewerbungsmappe Builder &amp; Tracker
+            </h2>
+            <p className="max-w-2xl text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Ausbildung OS is 100% free for all signed-in Gateway To Future students — export DIN 5008 Lebenslauf &amp; Anschreiben PDFs, track employer applications, and practice all 12 German HR interview questions.
+            </p>
+          </div>
+          <Link
+            href="/login?next=%2Fausbildung-os"
+            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFD166] px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-[#0A1628] shadow-lg hover:bg-amber-300 active:scale-[0.98] transition-all duration-150"
+          >
+            <span>Sign In for Free Access</span>
+            <ArrowRight className="h-3.5 w-3.5 text-[#0A1628]" />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="no-print ausbildung-print-hide relative rounded-3xl border border-[#FFD166]/35 bg-[#0D1017]/95 p-5 sm:p-8 shadow-[0_28px_90px_rgba(0,0,0,0.75)] overflow-hidden space-y-6">
+    <div className="no-print ausbildung-print-hide relative rounded-3xl border border-white/[0.08] bg-[#060B16]/95 p-5 sm:p-8 shadow-glass-modal backdrop-blur-xl overflow-hidden space-y-6">
       {/* Top Lock Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#FFD166]/45 bg-[#FFD166]/15 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FFD166]">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#FFD166]/35 bg-[#FFD166]/[0.12] px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-[#FFD166]">
             <Crown className="h-3.5 w-3.5 text-[#FFD166]" />
             <span>Ausbildung OS Pro</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+          <h2 className="gtf-display text-xl sm:text-2xl font-bold tracking-[-0.03em] text-white">
             Unlock DIN Bewerbungsmappe Builder &amp; Application Tracker
           </h2>
           <p className="max-w-2xl text-xs sm:text-sm text-slate-300 leading-relaxed">
@@ -64,7 +110,7 @@ export function ProGateOverlay({
           </p>
         </div>
 
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#FFD166]/40 bg-[#0A1628] text-[#FFD166] shadow-[0_0_24px_-6px_rgba(255,209,102,0.4)]">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#FFD166]/35 bg-[#0A1628] text-[#FFD166] shadow-[0_0_24px_-6px_rgba(255,209,102,0.35)]">
           <Lock className="h-5 w-5" />
         </div>
       </div>
@@ -72,7 +118,7 @@ export function ProGateOverlay({
       {/* Static Non-Interactive Mock Preview (Never leaks locked Pro DOM) */}
       <div
         aria-hidden="true"
-        className="relative rounded-2xl border border-white/10 overflow-hidden bg-[#051329]/85 p-5 sm:p-6 select-none"
+        className="relative rounded-2xl border border-white/[0.08] overflow-hidden bg-[#051329]/85 p-5 sm:p-6 select-none"
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 opacity-50 blur-[1.5px] pointer-events-none">
           <div className="rounded-xl border border-white/10 bg-[#0A1628] p-4 space-y-3">
@@ -161,7 +207,7 @@ export function ProGateOverlay({
 
             <Link
               href={buildUnlockPricingHref("ausbildung-os-pro", "Pro OS Self-Serve", "₹14,999")}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#FFD166]/55 bg-[#FFD166]/10 px-4 py-3 text-xs font-extrabold uppercase tracking-[0.14em] text-[#FFD166] hover:bg-[#FFD166] hover:text-[#0A1628] transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-[#FFD166]/55 bg-[#FFD166]/10 px-4 py-3 text-xs font-bold uppercase tracking-[0.12em] text-[#FFD166] hover:bg-[#FFD166] hover:text-[#0A1628] active:scale-[0.98] transition-all duration-150"
             >
               <span>Book &amp; Unlock via GTF Portal</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -169,10 +215,10 @@ export function ProGateOverlay({
           </article>
 
           {/* Tier 2: GTF Verified Fast-Track (₹45,000) */}
-          <article className="rounded-2xl border border-[#FFD166]/65 bg-gradient-to-br from-[#FFD166]/15 via-[#0A1628] to-[#0D1017] p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-[0_0_32px_-10px_rgba(255,209,102,0.35)]">
+          <article className="rounded-2xl border border-[#FFD166]/55 bg-gradient-to-br from-[#FFD166]/15 via-[#0A1628] to-[#060B16] p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-[0_0_32px_-10px_rgba(255,209,102,0.3)]">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#FFD166]/45 bg-[#FFD166]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#FFD166]">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#FFD166]/40 bg-[#FFD166]/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#FFD166]">
                   <Sparkles className="h-3 w-3" />
                   <span>Berlin Mentorship</span>
                 </span>
@@ -180,7 +226,7 @@ export function ProGateOverlay({
               </div>
 
               <div>
-                <h3 className="text-lg font-bold text-white">GTF Verified Fast-Track</h3>
+                <h3 className="text-lg font-bold tracking-[-0.025em] text-white">GTF Verified Fast-Track</h3>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="text-2xl sm:text-3xl font-extrabold text-[#FFD166]">
                     ₹45,000
@@ -189,7 +235,7 @@ export function ProGateOverlay({
                 </div>
               </div>
 
-              <ul className="space-y-2 text-xs text-slate-200">
+              <ul className="space-y-2 text-xs text-slate-300 leading-relaxed">
                 <li className="flex items-start gap-2">
                   <Check className="h-4 w-4 text-[#FFD166] shrink-0 mt-0.5" />
                   <span>Everything in Pro OS Self-Serve unlocked immediately</span>
@@ -215,7 +261,7 @@ export function ProGateOverlay({
                 "GTF Verified Fast-Track",
                 "₹45,000",
               )}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFD166] px-4 py-3 text-xs font-extrabold uppercase tracking-[0.14em] text-[#0A1628] shadow-lg transition hover:bg-amber-300"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFD166] px-4 py-3 text-xs font-bold uppercase tracking-[0.12em] text-[#0A1628] shadow-lg hover:bg-amber-300 active:scale-[0.98] transition-all duration-150"
             >
               <span>Book &amp; Unlock via GTF Portal</span>
               <ArrowRight className="h-3.5 w-3.5 text-[#0A1628]" />

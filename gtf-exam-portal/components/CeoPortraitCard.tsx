@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Award, Building2, CalendarCheck2, Mail, MapPin, ShieldCheck } from "lucide-react";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { BRAND } from "@/lib/config";
 import { WebOnly } from "@/components/ReaderAppNotice";
 
@@ -56,11 +57,11 @@ export function CeoPortraitCard({ compact = false }: CeoPortraitCardProps) {
               }
             >
               <Link
-                href="/pricing#consultation-booking"
+                href={FREE_ACCESS_MODE ? "/pricing" : "/pricing#consultation-booking"}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition"
               >
                 <CalendarCheck2 className="h-3.5 w-3.5" />
-                <span>Book Paid Consultation</span>
+                <span>{FREE_ACCESS_MODE ? "Live Cohorts & Counseling" : "Book Paid Consultation"}</span>
               </Link>
             </WebOnly>
             <Link
@@ -126,7 +127,16 @@ export function CeoPortraitCard({ compact = false }: CeoPortraitCardProps) {
             </div>
 
             <p className="text-sm leading-relaxed text-slate-600">
-              Gateway To Future coordinates German language mastery (CEFR A1–C1), Goethe/telc exam preparation, anabin &amp; APS credential checks, Studienkolleg/public university admissions, and healthcare Ausbildung guidance directly between Berlin and India. Direct Berlin Desk phone &amp; WhatsApp support is unlocked upon confirmed paid appointment booking.
+              {FREE_ACCESS_MODE ? (
+                <>
+                  Gateway To Future coordinates German language mastery (CEFR A1–C1), Goethe/telc exam preparation, anabin &amp; APS credential checks, Studienkolleg/public university admissions, and healthcare Ausbildung guidance directly between Berlin and India. Portal self-study is 100% free; optional live cohorts and 1-on-1 counseling are available via{" "}
+                  <a href={`mailto:${BRAND.supportEmail}`} className="font-semibold text-slate-800 underline">
+                    {BRAND.supportEmail}
+                  </a>.
+                </>
+              ) : (
+                "Gateway To Future coordinates German language mastery (CEFR A1–C1), Goethe/telc exam preparation, anabin & APS credential checks, Studienkolleg/public university admissions, and healthcare Ausbildung guidance directly between Berlin and India. Direct Berlin Desk phone & WhatsApp support is unlocked upon confirmed paid appointment booking."
+              )}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -179,11 +189,11 @@ export function CeoPortraitCard({ compact = false }: CeoPortraitCardProps) {
                 }
               >
                 <Link
-                  href="/pricing#consultation-booking"
+                  href={FREE_ACCESS_MODE ? "/pricing" : "/pricing#consultation-booking"}
                   className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-white hover:bg-slate-800 transition"
                 >
                   <CalendarCheck2 className="h-3.5 w-3.5" />
-                  <span>Book Paid Consultation</span>
+                  <span>{FREE_ACCESS_MODE ? "Live Cohorts & Counseling" : "Book Paid Consultation"}</span>
                 </Link>
               </WebOnly>
             </div>

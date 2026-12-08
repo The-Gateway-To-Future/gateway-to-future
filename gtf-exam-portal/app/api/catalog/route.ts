@@ -1,3 +1,4 @@
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { NextResponse } from "next/server";
 import {
   getAllMergedProducts,
@@ -24,6 +25,54 @@ export async function GET(req: Request) {
   const session = await getVerifiedSession(req);
   const email = session?.email || "";
   const uid = session?.uid || "";
+  const isSignedIn = Boolean(session);
+
+  if (FREE_ACCESS_MODE) {
+    const mergedProducts = await getAllMergedProducts();
+    const products: CatalogItem[] = mergedProducts.map((p) => ({
+      ...p,
+      isFree: true,
+      priceEur: 0,
+      priceInr: 0,
+      unlocked: isSignedIn,
+    }));
+
+    const workbooks = getAllWorkbooks().map((wb) => ({
+      id: wb.id,
+      title: wb.title,
+      subtitle: wb.subtitle,
+      level: wb.level,
+      divisionId: (wb as unknown as { divisionId?: string }).divisionId || "sprachakademie",
+      track: (wb as unknown as { track?: string }).track,
+      contentType: wb.contentType,
+      module: wb.module,
+      skill: wb.skill,
+      audioUrl: wb.audioUrl
+        ? wb.audioUrl.startsWith("/")
+          ? wb.audioUrl
+          : `/${wb.audioUrl}`
+        : undefined,
+      productSlug: wb.productSlug,
+      isFree: true,
+      priceEur: 0,
+      priceInr: 0,
+      pages: wb.pages,
+      coverColor: wb.coverColor,
+      topics: wb.topics,
+      questionCount: wb.questions?.length || 0,
+      flashcards: wb.flashcards || [],
+      unlocked: isSignedIn,
+    }));
+
+    return NextResponse.json({
+      authenticated: isSignedIn,
+      userEmail: email || null,
+      ausbildungProUnlocked: isSignedIn,
+      integrations: integrationStatus(),
+      products,
+      workbooks,
+    });
+  }
 
   const isFreeLaunch = process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true";
   const unlocked = email

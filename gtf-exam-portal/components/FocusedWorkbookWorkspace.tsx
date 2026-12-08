@@ -3,12 +3,14 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import {
   AlertCircle,
   Ban,
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Clock,
   ExternalLink,
   Headphones,
   LocateFixed,
@@ -690,7 +692,7 @@ function FocusedWorkbookWorkspaceInner({
       >
         <div className="rounded-3xl border border-slate-200 bg-white p-7 sm:p-11 text-center space-y-5 shadow-sm">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-700 shadow-xs">
-            <Lock className="h-6 w-6" />
+            <Clock className="h-6 w-6" />
           </div>
 
           <div className="space-y-2">
@@ -810,7 +812,7 @@ function FocusedWorkbookWorkspaceInner({
     );
   }
 
-  if (!workbook.unlocked) {
+  if (!FREE_ACCESS_MODE && !workbook.unlocked) {
     return (
       <div
         key={`wb-locked-${workbook.id}`}

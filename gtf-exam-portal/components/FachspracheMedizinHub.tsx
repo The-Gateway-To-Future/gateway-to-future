@@ -16,6 +16,7 @@ import {
   Lock,
   Users,
 } from "lucide-react";
+import { isFreeAccessEnabled } from "@/lib/access";
 import { CLINICAL_MODULES } from "@/lib/divisions-data";
 import type { PricingTierKey } from "@/lib/config";
 import { useIsNativeApp } from "@/lib/use-native-platform";
@@ -43,7 +44,7 @@ export function FachspracheMedizinHub({
   onRequestAccess,
 }: FachspracheMedizinHubProps) {
   const { isNative, ready: nativeReady } = useIsNativeApp();
-  const isFreeLaunch = process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true";
+  const isFreeLaunch = isFreeAccessEnabled();
   const isUnlocked =
     isFreeLaunch ||
     unlockedCourses.has("fachsprache-pflege-ausbildung-suite") ||
@@ -52,7 +53,6 @@ export function FachspracheMedizinHub({
   const [selectedModuleId, setSelectedModuleId] = useState<string>("fsp-case-01-khk");
   const [activeView, setActiveView] = useState<FachspracheView>(initialView);
 
-  // ISBAR Interactive Student Handover Form
   const [isbarStudent, setIsbarStudent] = useState({
     identification: "",
     situation: "",
@@ -85,21 +85,21 @@ export function FachspracheMedizinHub({
     initialView === "dialogue" || initialView === "redemittel";
 
   return (
-    <div className="space-y-6 text-white">
-      {/* Compact Clinical Top Bar (Obsidian Native, No Marketing Clutter) */}
-      <div className="rounded-2xl border border-white/10 bg-[#0D1017] p-5 flex flex-col gap-4">
+    <div className="space-y-6 text-slate-900">
+      {/* Unified Light Clinical Control Bar */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs flex flex-col gap-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800">
                 <Hospital className="h-3.5 w-3.5" />
                 <span>Clinical German &amp; FSP Pflege</span>
               </span>
-              <span className="rounded-full border border-white/10 bg-slate-900 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
                 German Hospital Standard
               </span>
             </div>
-            <p className="text-xs text-zinc-400 max-w-2xl leading-relaxed">
+            <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
               Fachsprachenprüfung Pflege, clinical anamnesis, ISBAR shift handover protocols &amp; § 81a hospital readiness.
             </p>
           </div>
@@ -107,22 +107,22 @@ export function FachspracheMedizinHub({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
               href="/exam/ausbildung_pflege/lesen"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-white/35 hover:text-white transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:border-slate-300 hover:bg-slate-100 transition"
             >
-              <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
+              <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
               <span>Practice Exam</span>
             </Link>
 
             <Link
               href="/exam/ausbildung_pflege/hoeren"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-white/35 hover:text-white transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:border-slate-300 hover:bg-slate-100 transition"
             >
-              <Headphones className="h-3.5 w-3.5 text-sky-400" />
+              <Headphones className="h-3.5 w-3.5 text-sky-600" />
               <span>Hören Audio</span>
             </Link>
 
             {isUnlocked ? (
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>Clinical Suite Unlocked</span>
               </span>
@@ -137,13 +137,13 @@ export function FachspracheMedizinHub({
                     "all_access_pass",
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-xl !bg-white !text-[#07090E] px-4 py-2 text-xs font-extrabold shadow hover:opacity-90 transition"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 text-white px-4 py-2 text-xs font-semibold shadow-xs hover:bg-slate-800 transition cursor-pointer"
               >
                 <Lock className="h-3.5 w-3.5" />
                 <span>Unlock with GTF Pro</span>
               </button>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-700">
                 <Lock className="h-3.5 w-3.5" />
                 <span>Enrolled Students Only</span>
               </span>
@@ -152,7 +152,7 @@ export function FachspracheMedizinHub({
         </div>
 
         {/* Case Studies Selector */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
           <div className="flex flex-wrap gap-2">
             {(CLINICAL_MODULES || []).map((mod) => {
               const isSelected = mod.id === currentModule.id;
@@ -171,15 +171,15 @@ export function FachspracheMedizinHub({
                       recommendation: "",
                     });
                   }}
-                  className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-all border ${
+                  className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all border cursor-pointer ${
                     isSelected
-                      ? "!bg-white !text-[#07090E] border-white shadow-sm"
-                      : "border-white/10 bg-[#121620] text-slate-300 hover:border-white/25 hover:text-white"
+                      ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-slate-900"
                   }`}
                 >
                   <Activity
                     className={`h-3.5 w-3.5 ${
-                      isSelected ? "text-[#07090E]" : "text-emerald-400"
+                      isSelected ? "text-emerald-300" : "text-emerald-600"
                     }`}
                   />
                   <span>
@@ -191,14 +191,14 @@ export function FachspracheMedizinHub({
           </div>
 
           {showDialogueToggle && (
-            <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-900 p-1 border border-white/10">
+            <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1 border border-slate-200">
               <button
                 type="button"
                 onClick={() => setActiveView("dialogue")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   activeView === "dialogue"
-                    ? "!bg-white !text-[#07090E]"
-                    : "text-slate-300 hover:text-white"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-white hover:text-slate-900"
                 }`}
               >
                 <Users className="h-3.5 w-3.5" />
@@ -207,10 +207,10 @@ export function FachspracheMedizinHub({
               <button
                 type="button"
                 onClick={() => setActiveView("redemittel")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   activeView === "redemittel"
-                    ? "!bg-white !text-[#07090E]"
-                    : "text-slate-300 hover:text-white"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-white hover:text-slate-900"
                 }`}
               >
                 <BookOpen className="h-3.5 w-3.5" />
@@ -223,29 +223,29 @@ export function FachspracheMedizinHub({
 
       {/* Active Clinical Case Overview Card */}
       {activeView !== "ausbildung" && (
-        <div className="rounded-2xl border border-white/10 bg-[#0D1017] p-6 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/10">
-            <div>
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-0.5 text-[10px] font-black text-emerald-300 uppercase">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+            <div className="min-w-0">
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[10px] font-bold text-emerald-800 uppercase">
                 Clinical Case File # {currentModule.id}
               </span>
-              <h3 className="mt-2 text-xl font-black text-white">
+              <h3 className="mt-2 text-lg sm:text-xl font-bold text-slate-900">
                 {currentModule.title}
               </h3>
-              <p className="mt-1 text-xs font-bold text-rose-400 flex items-center gap-1.5">
-                <HeartPulse className="h-3.5 w-3.5" />
+              <p className="mt-1 text-xs font-semibold text-rose-700 flex items-center gap-1.5">
+                <HeartPulse className="h-3.5 w-3.5 shrink-0" />
                 <span>Leitsymptom: {currentModule.chiefComplaint}</span>
               </p>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#121620] p-3.5 min-w-[220px] text-xs">
-              <p className="font-extrabold text-white">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 min-w-0 sm:min-w-[230px] text-xs">
+              <p className="font-bold text-slate-900">
                 {currentModule.patientName}, {currentModule.patientAge} Jahre
               </p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[11px] text-slate-600 mt-0.5">
                 Diagnose: {currentModule.diagnosis}
               </p>
-              <div className="grid grid-cols-2 gap-1.5 mt-2 font-mono text-[10px] text-slate-300 pt-2 border-t border-white/10">
+              <div className="grid grid-cols-2 gap-1.5 mt-2 font-mono text-[10px] text-slate-700 pt-2 border-t border-slate-200">
                 <span>RR: {currentModule.vitalSigns.bloodPressure}</span>
                 <span>HF: {currentModule.vitalSigns.heartRate}</span>
                 <span>SpO2: {currentModule.vitalSigns.spo2}</span>
@@ -257,20 +257,20 @@ export function FachspracheMedizinHub({
           {/* ── VIEW 1: ISBAR HANDOVER TRAINER ──────────────────────────────── */}
           {activeView === "isbar_trainer" && (
             <div className="space-y-5">
-              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
-                    <ClipboardList className="h-4 w-4 text-amber-300" />
+                  <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <ClipboardList className="h-4 w-4 text-amber-700" />
                     <span>Standardized Hospital Handover Protocol (ISBAR)</span>
                   </p>
-                  <p className="text-[11px] text-amber-200/90 mt-0.5">
+                  <p className="text-[11px] text-amber-900/90 mt-0.5">
                     Identification • Situation • Background • Assessment • Recommendation
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={loadCaseSample}
-                  className="shrink-0 rounded-xl !bg-white !text-[#07090E] px-3.5 py-2 text-xs font-extrabold shadow hover:bg-slate-200 transition"
+                  className="shrink-0 rounded-xl bg-slate-900 text-white px-3.5 py-2 text-xs font-semibold shadow-xs hover:bg-slate-800 transition cursor-pointer"
                 >
                   Load Model Solution
                 </button>
@@ -278,11 +278,11 @@ export function FachspracheMedizinHub({
 
               <form onSubmit={handleSubmitIsbar} className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="rounded-2xl border border-white/10 bg-[#121620] p-4">
-                    <label className="block text-xs font-black text-white mb-1">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <label className="block text-xs font-bold text-slate-900 mb-1">
                       [I] Identification (Patient &amp; Station)
                     </label>
-                    <p className="text-[10px] text-slate-400 mb-2">
+                    <p className="text-[11px] text-slate-500 mb-2">
                       Name, Alter, Bett, zuständiges Team, Aufnahmedatum.
                     </p>
                     <textarea
@@ -295,15 +295,15 @@ export function FachspracheMedizinHub({
                         })
                       }
                       placeholder="z.B. Herr Walter Becker, 62 Jahre, Notaufnahme Vivantes..."
-                      className="w-full rounded-xl border border-white/15 bg-slate-900 p-2.5 text-xs font-semibold text-white placeholder:text-slate-500 focus:border-white/40 focus:outline-none"
+                      className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
 
-                  <div className="rounded-2xl border border-white/10 bg-[#121620] p-4">
-                    <label className="block text-xs font-black text-white mb-1">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <label className="block text-xs font-bold text-slate-900 mb-1">
                       [S] Situation (Akutes Ereignis &amp; Leitsymptom)
                     </label>
-                    <p className="text-[10px] text-slate-400 mb-2">
+                    <p className="text-[11px] text-slate-500 mb-2">
                       Was ist der Grund für den aktuellen Alarm / die Übergabe?
                     </p>
                     <textarea
@@ -316,15 +316,15 @@ export function FachspracheMedizinHub({
                         })
                       }
                       placeholder="z.B. Retrosternaler Druckschmerz seit 45 Minuten..."
-                      className="w-full rounded-xl border border-white/15 bg-slate-900 p-2.5 text-xs font-semibold text-white placeholder:text-slate-500 focus:border-white/40 focus:outline-none"
+                      className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
 
-                  <div className="rounded-2xl border border-white/10 bg-[#121620] p-4">
-                    <label className="block text-xs font-black text-white mb-1">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <label className="block text-xs font-bold text-slate-900 mb-1">
                       [B] Background (Vorerkrankungen, Medikation, Allergien)
                     </label>
-                    <p className="text-[10px] text-slate-400 mb-2">
+                    <p className="text-[11px] text-slate-500 mb-2">
                       Kardiovaskuläre Risikofaktoren, Dauermedikation, Relevantes.
                     </p>
                     <textarea
@@ -337,15 +337,15 @@ export function FachspracheMedizinHub({
                         })
                       }
                       placeholder="z.B. Arterielle Hypertonie unter Ramipril, Nikotinabusus..."
-                      className="w-full rounded-xl border border-white/15 bg-slate-900 p-2.5 text-xs font-semibold text-white placeholder:text-slate-500 focus:border-white/40 focus:outline-none"
+                      className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
 
-                  <div className="rounded-2xl border border-white/10 bg-[#121620] p-4">
-                    <label className="block text-xs font-black text-white mb-1">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <label className="block text-xs font-bold text-slate-900 mb-1">
                       [A] Assessment (Vitalwerte, EKG, Befunde)
                     </label>
-                    <p className="text-[10px] text-slate-400 mb-2">
+                    <p className="text-[11px] text-slate-500 mb-2">
                       Aktueller klinischer Zustand, EKG-Veränderungen, Labortests.
                     </p>
                     <textarea
@@ -358,16 +358,16 @@ export function FachspracheMedizinHub({
                         })
                       }
                       placeholder="z.B. ST-Hebungen in V1-V4, RR 165/95, Troponin positiv..."
-                      className="w-full rounded-xl border border-white/15 bg-slate-900 p-2.5 text-xs font-semibold text-white placeholder:text-slate-500 focus:border-white/40 focus:outline-none"
+                      className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-white/10 bg-[#121620] p-4">
-                  <label className="block text-xs font-black text-white mb-1">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                  <label className="block text-xs font-bold text-slate-900 mb-1">
                     [R] Recommendation (Dringliche Maßnahmen &amp; Weiteres Prozedere)
                   </label>
-                  <p className="text-[10px] text-slate-400 mb-2">
+                  <p className="text-[11px] text-slate-500 mb-2">
                     Was muss sofort getan werden? Verlegung ins Herzkatheterlabor, Akutmedikation.
                   </p>
                   <textarea
@@ -380,13 +380,13 @@ export function FachspracheMedizinHub({
                       })
                     }
                     placeholder="z.B. Sofortige PCI im Herzkatheterlabor, ASS 250mg i.v., Heparin..."
-                    className="w-full rounded-xl border border-white/15 bg-slate-900 p-2.5 text-xs font-semibold text-white placeholder:text-slate-500 focus:border-white/40 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full rounded-xl !bg-white !text-[#07090E] py-3 text-xs font-extrabold shadow-md hover:bg-slate-200 transition"
+                  className="w-full rounded-xl bg-slate-900 text-white py-3 text-xs font-semibold uppercase tracking-[0.14em] shadow-sm hover:bg-slate-800 transition cursor-pointer"
                 >
                   Validate Handover Against German Medical Standard
                 </button>
@@ -396,58 +396,58 @@ export function FachspracheMedizinHub({
                 <motion.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 space-y-4"
+                  className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 sm:p-6 space-y-4"
                 >
-                  <div className="flex items-center gap-2 text-emerald-300 font-black text-sm">
-                    <CheckCircle2 className="h-5 w-5" />
+                  <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                    <CheckCircle2 className="h-5 w-5 shrink-0" />
                     <span>
                       Official Hospital Model Handover (Charité / Vivantes Benchmark):
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                    <div className="rounded-xl bg-[#0D1017] p-3.5 border border-white/10">
-                      <p className="font-extrabold text-emerald-300 mb-1">
+                    <div className="rounded-xl bg-white p-3.5 border border-emerald-200/80">
+                      <p className="font-bold text-emerald-800 mb-1">
                         [I] Identification:
                       </p>
-                      <p className="text-slate-200">
+                      <p className="text-slate-700 leading-relaxed">
                         {currentModule.sampleHandover.identification}
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-[#0D1017] p-3.5 border border-white/10">
-                      <p className="font-extrabold text-emerald-300 mb-1">
+                    <div className="rounded-xl bg-white p-3.5 border border-emerald-200/80">
+                      <p className="font-bold text-emerald-800 mb-1">
                         [S] Situation:
                       </p>
-                      <p className="text-slate-200">
+                      <p className="text-slate-700 leading-relaxed">
                         {currentModule.sampleHandover.situation}
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-[#0D1017] p-3.5 border border-white/10">
-                      <p className="font-extrabold text-emerald-300 mb-1">
+                    <div className="rounded-xl bg-white p-3.5 border border-emerald-200/80">
+                      <p className="font-bold text-emerald-800 mb-1">
                         [B] Background:
                       </p>
-                      <p className="text-slate-200">
+                      <p className="text-slate-700 leading-relaxed">
                         {currentModule.sampleHandover.background}
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-[#0D1017] p-3.5 border border-white/10">
-                      <p className="font-extrabold text-emerald-300 mb-1">
+                    <div className="rounded-xl bg-white p-3.5 border border-emerald-200/80">
+                      <p className="font-bold text-emerald-800 mb-1">
                         [A] Assessment:
                       </p>
-                      <p className="text-slate-200">
+                      <p className="text-slate-700 leading-relaxed">
                         {currentModule.sampleHandover.assessment}
                       </p>
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-[#0D1017] p-3.5 border border-white/10 text-xs">
-                    <p className="font-extrabold text-emerald-300 mb-1">
+                  <div className="rounded-xl bg-white p-3.5 border border-emerald-200/80 text-xs">
+                    <p className="font-bold text-emerald-800 mb-1">
                       [R] Recommendation:
                     </p>
-                    <p className="text-slate-200">
+                    <p className="text-slate-700 leading-relaxed">
                       {currentModule.sampleHandover.recommendation}
                     </p>
                   </div>
@@ -468,34 +468,34 @@ export function FachspracheMedizinHub({
                     key={idx}
                     className={`rounded-2xl p-4 border transition-all ${
                       isDoctor
-                        ? "border-sky-500/30 bg-sky-500/10 mr-2 sm:mr-10"
+                        ? "border-sky-200 bg-sky-50/70 sm:mr-10"
                         : isNurse
-                          ? "border-emerald-500/30 bg-emerald-500/10 mr-2 sm:mr-10"
-                          : "border-white/10 bg-[#121620] ml-2 sm:ml-10"
+                          ? "border-emerald-200 bg-emerald-50/70 sm:mr-10"
+                          : "border-slate-200 bg-slate-50/80 sm:ml-10"
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
                       <span
-                        className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
                           isDoctor
-                            ? "bg-sky-500/20 text-sky-300"
+                            ? "bg-sky-100 text-sky-800"
                             : isNurse
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-white/10 text-slate-200"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-slate-200 text-slate-700"
                         }`}
                       >
                         {turn.speaker} ({turn.role})
                       </span>
-                      <span className="text-[10px] text-slate-400 font-mono">
+                      <span className="text-[10px] text-slate-500 font-mono">
                         Turn {idx + 1}
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm font-medium text-white leading-relaxed german-reading">
+                    <p className="text-xs sm:text-sm font-medium text-slate-900 leading-relaxed german-reading">
                       {turn.german}
                     </p>
                     {turn.hinglishNote && (
-                      <p className="mt-2 text-[11px] font-medium text-amber-200 bg-amber-500/10 rounded-lg p-2.5 border border-amber-500/25">
-                        <span className="font-bold uppercase tracking-wider text-amber-300">
+                      <p className="mt-2 text-[11px] font-medium text-amber-900 bg-amber-50 rounded-lg p-2.5 border border-amber-200">
+                        <span className="font-bold uppercase tracking-wider text-amber-800">
                           MENTOR NOTE ·{" "}
                         </span>
                         {turn.hinglishNote}
@@ -510,24 +510,24 @@ export function FachspracheMedizinHub({
           {/* ── VIEW 3: CLINICAL REDEMITTEL & PHRASES ───────────────────────── */}
           {activeView === "redemittel" && (
             <div className="space-y-3">
-              <p className="text-xs font-semibold text-slate-400">
+              <p className="text-xs font-semibold text-slate-600">
                 Essential German medical phrases for clinical anamnesis and physician licensing exams (FSP):
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {(Array.isArray(currentModule?.redemittel) ? currentModule.redemittel : []).map((phrase, idx) => (
                   <div
                     key={idx}
-                    className="rounded-2xl border border-white/10 bg-[#121620] p-4 hover:border-white/25 transition-colors"
+                    className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 hover:border-slate-300 transition-colors"
                   >
                     <div className="flex items-start gap-2.5">
-                      <div className="flex h-6 w-6 items-center justify-center rounded-lg !bg-white !text-[#07090E] text-[10px] font-black shrink-0 mt-0.5">
+                      <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-900 text-white text-[10px] font-bold shrink-0 mt-0.5">
                         {idx + 1}
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-white leading-relaxed">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 leading-relaxed">
                           {phrase}
                         </p>
-                        <p className="text-[10px] text-slate-400 mt-1">
+                        <p className="text-[10px] text-slate-500 mt-1">
                           Medical Register · Höfliche Anrede (Sie-Form)
                         </p>
                       </div>
@@ -543,19 +543,19 @@ export function FachspracheMedizinHub({
       {/* ── VIEW 4: DUAL AUSBILDUNG TRACKS ─────────────────────────────────── */}
       {activeView === "ausbildung" && (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
-              <h4 className="text-sm font-black text-white flex items-center gap-2">
-                <Briefcase className="h-4 w-4 text-emerald-400" />
+              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Briefcase className="h-4 w-4 text-emerald-700" />
                 <span>
                   Direct Dual Vocational Training in Germany (€1,000 – €1,400/month stipend)
                 </span>
               </h4>
-              <p className="text-xs text-slate-300 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 Full employer contract integration with German partner hospitals, nursing homes, and industrial corporations.
               </p>
             </div>
-            <span className="rounded-xl border border-emerald-500/30 bg-emerald-500/20 text-emerald-300 px-3 py-1 text-xs font-extrabold shrink-0">
+            <span className="rounded-xl border border-emerald-200 bg-white text-emerald-800 px-3 py-1 text-xs font-bold shrink-0">
               Employer Verified Path
             </span>
           </div>
@@ -577,32 +577,32 @@ export function FachspracheMedizinHub({
             ].map((trk, idx) => (
               <div
                 key={idx}
-                className="rounded-2xl border border-white/10 bg-[#0D1017] p-5 flex flex-col justify-between min-h-[190px]"
+                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between min-h-[190px]"
               >
                 <div className="flex-1 flex flex-col">
                   <div className="flex items-center justify-between gap-3 mb-3">
-                    <span className="rounded-md border border-emerald-500/30 bg-emerald-500/15 text-emerald-300 px-2.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 px-2.5 py-0.5 text-[10px] font-bold">
                       {trk.sector}
                     </span>
-                    <span className="text-[10px] font-bold text-slate-400">
+                    <span className="text-[10px] font-semibold text-slate-500">
                       {trk.level}
                     </span>
                   </div>
-                  <h5 className="text-sm font-black text-white leading-snug">
+                  <h5 className="text-sm font-bold text-slate-900 leading-snug">
                     {trk.title}
                   </h5>
-                  <p className="mt-2 text-xs text-emerald-400 font-bold flex-1">
+                  <p className="mt-2 text-xs text-emerald-700 font-semibold flex-1">
                     {trk.stipend}
                   </p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-400">
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-[11px] text-slate-500">
                     Employer Verified
                   </span>
                   {isUnlocked ? (
                     <Link
                       href="/exam/ausbildung_pflege/lesen"
-                      className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 hover:text-emerald-300 transition"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900 transition"
                     >
                       <span>Start Module</span>
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -618,14 +618,14 @@ export function FachspracheMedizinHub({
                           "all_access_pass",
                         )
                       }
-                      className="inline-flex items-center gap-1 text-xs font-bold text-white hover:text-amber-300 transition"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-900 hover:text-indigo-700 transition cursor-pointer"
                     >
                       <Lock className="h-3 w-3" />
                       <span>Unlock with GTF Pro</span>
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-300">
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
                       <Lock className="h-3 w-3" />
                       <span>Enrolled Access</span>
                     </span>

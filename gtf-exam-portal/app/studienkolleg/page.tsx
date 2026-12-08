@@ -7,6 +7,7 @@ import { CompactTopicList } from "@/components/CompactTopicRow";
 import { MathText } from "@/components/MathText";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { StudienkollegDrillsWorkspace } from "@/components/StudienkollegDrillsWorkspace";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { BRAND, LEVEL_META } from "@/lib/config";
 import type { SubdivisionTopicItem } from "@/lib/subdivisions-meta";
 
@@ -251,7 +252,7 @@ export default function StudienkollegPage() {
               Pflege
             </Link>
             <Link href="/pathways" className="text-slate-600 hover:text-slate-900 transition">
-              My Plan
+              {FREE_ACCESS_MODE ? "Roadmap" : "My Plan"}
             </Link>
           </div>
         </div>

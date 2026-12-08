@@ -6,6 +6,7 @@ import { CeoPortraitCard } from "@/components/CeoPortraitCard";
 import { DiagnosticSnapshotFlow } from "@/components/DiagnosticSnapshotFlow";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { WebOnly } from "@/components/ReaderAppNotice";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { BRAND } from "@/lib/config";
 
 export default function HomePage() {
@@ -150,7 +151,7 @@ export default function HomePage() {
             </Link>
             <WebOnly>
               <Link href="/pricing" className="text-slate-600 hover:text-slate-900 transition">
-                Pricing
+                {FREE_ACCESS_MODE ? "Free Access" : "Pricing"}
               </Link>
             </WebOnly>
             <Link href="/delete-account" className="text-slate-600 hover:text-slate-900 transition">

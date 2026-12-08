@@ -22,6 +22,7 @@ import tKursModelltest1Raw from "@/data/gtf-t_kurs-modelltest-1.json";
 import wKursModelltest1Raw from "@/data/gtf-w_kurs-modelltest-1.json";
 import gKursModelltest1Raw from "@/data/gtf-g_kurs-modelltest-1.json";
 import pflegeModelltest1Raw from "@/data/gtf-ausbildung_pflege-modelltest-1.json";
+import { FREE_ACCESS_MODE, isFreeAccessEnabled } from "../access";
 import { LEVEL_META, isLevel } from "../config";
 import { resolveCleanLessonCopy } from "../lesson-english-catalog";
 import type {
@@ -672,6 +673,21 @@ export async function getUnlockedProductSlugs(
 ): Promise<Set<string>> {
   const paid = await getPaidUnlockedProductSlugs(userEmail, uid);
 
+  if (FREE_ACCESS_MODE && (userEmail || uid)) {
+    const unlocked = new Set<string>(paid);
+    for (const p of getAllProducts()) {
+      unlocked.add(p.slug);
+    }
+    unlocked.add("ausbildung-os-pro");
+    unlocked.add("ausbildung-os-fast-track");
+    unlocked.add("gtf-all-access-pass");
+    unlocked.add("fachsprache-pflege-ausbildung-suite");
+    unlocked.add("studienkolleg-all-access");
+    unlocked.add("exam-vault-a1-b2");
+    unlocked.add("wb-suite-a1-b2");
+    return unlocked;
+  }
+
   if (process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true") {
     const unlocked = new Set<string>(paid);
     for (const p of getAllProducts()) {
@@ -1061,13 +1077,14 @@ export function sanitizeExamTestForClient(test: ExamTest, userEmail: string): Ex
 export async function getWorkbookForClient(
   workbookId: string,
   userEmail?: string | null,
+  uid?: string | null,
 ): Promise<WorkbookClientView | null> {
   const wb = getWorkbookById(workbookId);
   if (!wb) return null;
   const email = (userEmail || serverEnv.demoUserEmail).toLowerCase().trim();
-  const unlockedSlugs = await getUnlockedProductSlugs(email);
-  const isFreeLaunch = process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true";
-  const unlocked = isFreeLaunch || wb.isFree || unlockedSlugs.has(wb.productSlug);
+  const unlockedSlugs = await getUnlockedProductSlugs(email, uid);
+  const freeAccess = isFreeAccessEnabled();
+  const unlocked = freeAccess || wb.isFree || unlockedSlugs.has(wb.productSlug);
 
   const { contentType, module } = resolveWorkbookContentMeta(wb);
   const isGrammar = contentType === "grammar";
@@ -1120,9 +1137,9 @@ export async function getWorkbookForClient(
     contentType,
     module,
     productSlug: wb.productSlug,
-    isFree: isFreeLaunch ? true : wb.isFree,
-    priceEur: isFreeLaunch ? 0 : wb.priceEur,
-    priceInr: isFreeLaunch ? 0 : wb.priceInr,
+    isFree: freeAccess ? true : wb.isFree,
+    priceEur: freeAccess ? 0 : wb.priceEur,
+    priceInr: freeAccess ? 0 : wb.priceInr,
     pages: wb.pages,
     coverColor: wb.coverColor,
     topics: wb.topics,

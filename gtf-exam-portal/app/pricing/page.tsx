@@ -24,6 +24,7 @@ import { BreadcrumbHeader, HEADER_IMAGES } from "@/components/BreadcrumbHeader";
 import { CeoPortraitCard } from "@/components/CeoPortraitCard";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { ReaderAppNotice } from "@/components/ReaderAppNotice";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { useAuth } from "@/lib/auth-context";
 import { BRAND, GTF_BANK_DETAILS, INR_PRICING_TIERS } from "@/lib/config";
 import { useIsNativeApp } from "@/lib/use-native-platform";
@@ -1329,7 +1330,162 @@ function PricingContentInner() {
   );
 }
 
+function FreeStudentAccessView() {
+  const { isAuthenticated } = useAuth();
+  const unlockedHighlights = [
+    {
+      title: "CEFR A1–C1 German Academy",
+      detail:
+        "Sequential lessons, interactive vocabulary flashcards with de-DE word & sentence audio, and step-by-step English grammar guides.",
+    },
+    {
+      title: "Workbooks & Hören Shadowing",
+      detail:
+        "Digital practice workbooks, instant answer-sheet grading, and 89 verified native Hören audio bindings.",
+    },
+    {
+      title: "Goethe & telc Mock Exams",
+      detail:
+        "Full Lesen, Hören, Schreiben, and Sprechen simulations with instant Musterlösung and AI grading.",
+    },
+    {
+      title: "Studienkolleg & Pflege Tracks",
+      detail:
+        "M-, T-, W-, and G-Kurs C-Tests, Ohne-Taschenrechner math drills, Formelsammlung, and B2 Fachsprache preparation.",
+    },
+    {
+      title: "Ausbildung OS",
+      detail:
+        "DIN 5008 Lebenslauf & Anschreiben PDF builder, employer application tracker, and HR interview playbook.",
+    },
+    {
+      title: "Mistake-DNA & Milestones",
+      detail:
+        "Weak-spot radar calibration, daily streaks, XP rings, and Germany readiness scoring.",
+    },
+  ];
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      <Navbar />
+
+      <main className="flex-1 pb-28 lg:pb-16">
+        <BreadcrumbHeader
+          breadcrumbs={[
+            { label: "Home", href: isAuthenticated ? "/dashboard" : "/" },
+            { label: "Free Student Access" },
+          ]}
+          eyebrow="GATEWAY TO FUTURE · FREE STUDENT ACCESS"
+          title="100% Free Student Access."
+          subtitle="All paid plans are currently paused. Every signed-in student receives full unlocked access to our German Language Academy, Workbooks, Mock Exams, Studienkolleg, Pflege, and Ausbildung OS."
+          theme="hub"
+          backgroundImage={HEADER_IMAGES.b2}
+          backHref={isAuthenticated ? "/dashboard" : "/"}
+          backLabel={isAuthenticated ? "Hub" : "Home"}
+        />
+
+        <section className="mx-auto max-w-5xl px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+          <div className="rounded-3xl border border-emerald-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-800">
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>All Levels &amp; Tools Unlocked</span>
+                </span>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+                  Everything Included for Signed-In Students
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {isAuthenticated ? (
+                  <Link
+                    href="/dashboard"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition shadow-sm"
+                  >
+                    <span>Open Student Hub</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                ) : (
+                  <>
+                    <Link
+                      href="/register"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-white hover:bg-slate-800 transition shadow-sm"
+                    >
+                      <span>Create Free Student Account</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    <Link
+                      href="/login"
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-800 hover:bg-slate-50 transition"
+                    >
+                      Sign In
+                    </Link>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {unlockedHighlights.map((item) => (
+                <div
+                  key={item.title}
+                  className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 flex items-start gap-3"
+                >
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{item.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Soft, non-pushy Gateway To Future live cohorts & counseling info */}
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-2xl">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                OPTIONAL LIVE SUPPORT · BERLIN &amp; INDIA
+              </p>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900">
+                Want Live Instructor Cohorts or 1-on-1 Germany Counseling?
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Self-paced portal study is completely free. If you would also like small-group live classes, APS/anabin dossier guidance, or direct counseling with the Gateway To Future Berlin &amp; India team, you can reach us anytime.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <a
+                href={BRAND.website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 transition"
+              >
+                <span>Explore Live Cohorts</span>
+                <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
+              </a>
+              <a
+                href={`mailto:${BRAND.supportEmail}`}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 transition"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                <span>Contact Counseling Desk</span>
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <BottomNavigationBar />
+    </div>
+  );
+}
+
 export default function PricingPage() {
+  if (FREE_ACCESS_MODE) {
+    return <FreeStudentAccessView />;
+  }
+
   return (
     <Suspense
       fallback={

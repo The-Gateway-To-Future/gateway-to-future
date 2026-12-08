@@ -1,6 +1,7 @@
+import { isFreeAccessEnabled } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { isLevel } from "@/lib/config";
-import { getVerifiedSession } from "@/lib/server/auth-session";
+import { requireVerifiedSession } from "@/lib/server/auth-session";
 import {
   getServerExamTest,
   getUnlockedProductSlugs,
@@ -14,14 +15,17 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
+  const auth = await requireVerifiedSession(req);
+  if (auth.response) return auth.response;
+
   const { searchParams } = new URL(req.url);
   const rawLevel = (searchParams.get("level") || "b1").toLowerCase();
   const level = isLevel(rawLevel) ? rawLevel : "b1";
   const testId = searchParams.get("testId") || `gtf-${level}-modelltest-1`;
 
   // Derive caller identity strictly from verified session (never trust ?email= spoofing)
-  const session = await getVerifiedSession(req);
-  const userEmail = session?.email || "";
+  const session = auth.session;
+  const userEmail = session.email;
 
   let rawTest: ExamTest | null = null;
   let source: "google-drive" | "offline-fallback" = "offline-fallback";
@@ -43,9 +47,9 @@ export async function GET(req: Request) {
     rawTest = getServerExamTest(level, testId);
   }
 
-  // 3. Entitlement Check (strictly fail-closed when not in Free Launch Mode)
-  const isFreeLaunch = process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true";
-  if (isFreeLaunch) {
+  // 3. Entitlement Check (bypassed when FREE_ACCESS_MODE or Free Launch Mode is active)
+  const isFreeAccess = isFreeAccessEnabled();
+  if (isFreeAccess) {
     rawTest.isFree = true;
   } else if (!rawTest.isFree) {
     if (!session) {

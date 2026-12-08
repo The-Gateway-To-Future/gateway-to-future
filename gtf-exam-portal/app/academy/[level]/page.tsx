@@ -12,6 +12,7 @@ import { CefrLevelSwitcher } from "@/components/CefrLevelSwitcher";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { WorkspaceSkeleton } from "@/components/WorkspaceStateCard";
 import { useAuth } from "@/lib/auth-context";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { BRAND } from "@/lib/config";
 import {
   getFallbackSubdivisionsForLevel,
@@ -204,7 +205,7 @@ export default function AcademyLevelSubdivisionsPage() {
               {info.divisionLabel}
             </Link>
             <Link href="/pathways" className="text-slate-600 hover:text-slate-900 transition">
-              My Plan
+              {FREE_ACCESS_MODE ? "Roadmap" : "My Plan"}
             </Link>
           </div>
         </div>

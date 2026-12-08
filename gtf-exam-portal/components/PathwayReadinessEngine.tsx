@@ -17,6 +17,7 @@ import {
   Stethoscope,
   Briefcase,
 } from "lucide-react";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { WebOnly } from "@/components/ReaderAppNotice";
 import { WorkspaceSkeleton } from "@/components/WorkspaceStateCard";
 import EmployerReadinessMatcher from "@/components/EmployerReadinessMatcher";
@@ -854,10 +855,14 @@ export function PathwayReadinessEngine({ mode = "full" }: PathwayReadinessEngine
               }
             >
               <Link
-                href="/pricing#consultation-booking"
+                href={FREE_ACCESS_MODE ? "/pricing" : "/pricing#consultation-booking"}
                 className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100 active:scale-[0.98] transition-all duration-150"
               >
-                <span>Book Founder Strategy Session</span>
+                <span>
+                  {FREE_ACCESS_MODE
+                    ? "Explore Live Cohorts & Mentorship"
+                    : "Book Founder Strategy Session"}
+                </span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </WebOnly>

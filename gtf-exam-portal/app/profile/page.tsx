@@ -33,6 +33,7 @@ import { Navbar } from "@/components/Navbar";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { AuthToast, type AuthToastState } from "@/components/AuthToast";
 import { ReaderAppNotice } from "@/components/ReaderAppNotice";
+import { FREE_ACCESS_MODE, isFreeAccessEnabled } from "@/lib/access";
 import { clearGtfAuthCookie, useAuth } from "@/lib/auth-context";
 import { clearActiveSession } from "@/lib/client-storage";
 import { BRAND, DIVISION_META } from "@/lib/config";
@@ -114,7 +115,7 @@ export default function ProfilePage() {
       .then((data: { products?: CatalogItem[] } | null) => {
         if (!active || !data?.products) return;
         const paidUnlocks = data.products.filter((p) => p.unlocked && !p.isFree);
-        const isFreeLaunch = process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true";
+        const isFreeLaunch = isFreeAccessEnabled();
         const hasPro =
           !isFreeLaunch &&
           (paidUnlocks.some((p) => p.slug === "gtf-all-access-pass") || paidUnlocks.length > 0);
@@ -397,47 +398,82 @@ export default function ProfilePage() {
 
             {/* Subscription Status & Sign Out Column */}
             <div className="md:col-span-5 space-y-6">
-              {/* Subscription Status Card */}
+              {/* Student Access / Subscription Status Card */}
               <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5 shadow-xs">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      Subscription Status
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-2xl font-semibold text-slate-900">{subscriptionTier}</h3>
-                      {subscriptionTier === "Pro" && (
-                        <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50">
-                    <Crown className={`h-5 w-5 ${subscriptionTier === "Pro" ? "text-amber-500" : "text-slate-400"}`} />
-                  </div>
-                </div>
-
-                {nativeReady && isNative ? (
-                  <ReaderAppNotice compact isAuthenticated={isAuthenticated} />
-                ) : nativeReady ? (
+                {FREE_ACCESS_MODE ? (
                   <>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                          Student Access
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-2xl font-semibold text-slate-900">
+                            100% Free Access
+                          </h3>
+                          <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                        </div>
+                      </div>
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50">
+                        <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                      </div>
+                    </div>
+
                     <p className="text-xs leading-relaxed text-slate-600">
-                      {subscriptionTier === "Pro"
-                        ? `Active GTF Pro entitlements detected (${unlockedCount} unlocked module${unlockedCount === 1 ? "" : "s"}).`
-                        : "You are currently on the Free Tier with sample modules unlocked. Upgrade for unlimited AI Grading, CEFR A1–B2 workbooks, 12 Goethe/telc Modelltests, live Studienkolleg tracks, and Early Access to the Pflege clinical simulator when launched."}
+                      Full unlocked access across A1–C1 German Academy, Flashcards, Workbooks, Hören Shadowing, Mock Exams, Studienkolleg, Pflege, Mistake-DNA, Milestones, and Ausbildung OS.
                     </p>
 
                     <Link
-                      href="/pricing"
+                      href="/dashboard"
                       className="w-full h-11 rounded-xl bg-slate-900 text-white text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 hover:bg-slate-800 transition shadow-xs"
                     >
-                      <span>{subscriptionTier === "Pro" ? "Manage Membership" : "Upgrade to Pro (₹4,999)"}</span>
+                      <span>Open Student Hub</span>
                       <ArrowRight className="h-3.5 w-3.5 text-white" />
                     </Link>
                   </>
-                ) : null}
+                ) : (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                          Subscription Status
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-2xl font-semibold text-slate-900">{subscriptionTier}</h3>
+                          {subscriptionTier === "Pro" && (
+                            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50">
+                        <Crown className={`h-5 w-5 ${subscriptionTier === "Pro" ? "text-amber-500" : "text-slate-400"}`} />
+                      </div>
+                    </div>
+
+                    {nativeReady && isNative ? (
+                      <ReaderAppNotice compact isAuthenticated={isAuthenticated} />
+                    ) : nativeReady ? (
+                      <>
+                        <p className="text-xs leading-relaxed text-slate-600">
+                          {subscriptionTier === "Pro"
+                            ? `Active GTF Pro entitlements detected (${unlockedCount} unlocked module${unlockedCount === 1 ? "" : "s"}).`
+                            : "You are currently on the Free Tier with sample modules unlocked. Upgrade for unlimited AI Grading, CEFR A1–B2 workbooks, 12 Goethe/telc Modelltests, live Studienkolleg tracks, and Early Access to the Pflege clinical simulator when launched."}
+                        </p>
+
+                        <Link
+                          href="/pricing"
+                          className="w-full h-11 rounded-xl bg-slate-900 text-white text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 hover:bg-slate-800 transition shadow-xs"
+                        >
+                          <span>{subscriptionTier === "Pro" ? "Manage Membership" : "Upgrade to Pro (₹4,999)"}</span>
+                          <ArrowRight className="h-3.5 w-3.5 text-white" />
+                        </Link>
+                      </>
+                    ) : null}
+                  </>
+                )}
               </section>
 
-              {/* Paid-Appointment Direct Berlin Desk Gate */}
+              {/* Advisory Desk */}
               {deskAccess?.unlocked && deskAccess.contact ? (
                 <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 space-y-3 shadow-xs">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800">
@@ -467,6 +503,29 @@ export default function ProfilePage() {
                     </a>
                     <p className="text-[11px] text-slate-600">{deskAccess.contact.email}</p>
                   </div>
+                </section>
+              ) : FREE_ACCESS_MODE ? (
+                <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3 shadow-xs">
+                  <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+                    <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>Berlin &amp; India Advisory Desk</span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Interested in live instructor cohorts or Germany study/Ausbildung counseling? Email{" "}
+                    <a href={`mailto:${BRAND.supportEmail}`} className="font-semibold text-slate-900 underline">
+                      {BRAND.supportEmail}
+                    </a>{" "}
+                    or visit Gateway To Future.
+                  </p>
+                  <a
+                    href={BRAND.website}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full h-10 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold uppercase tracking-[0.14em] text-slate-800 inline-flex items-center justify-center gap-2 hover:bg-slate-100 transition"
+                  >
+                    <span>Explore Live Cohorts &amp; Counseling</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
                 </section>
               ) : nativeReady && !isNative ? (
                 <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3 shadow-xs">

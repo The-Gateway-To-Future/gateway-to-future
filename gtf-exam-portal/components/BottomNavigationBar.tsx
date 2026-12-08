@@ -11,6 +11,7 @@ import {
   Home,
   User,
 } from "lucide-react";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { useAuth } from "@/lib/auth-context";
 import { getAcademyHref } from "@/lib/preferred-level";
 import { usePreferredLevel } from "@/lib/use-preferred-level";
@@ -64,7 +65,7 @@ export function BottomNavigationBar({}: BottomNavigationBarProps = {}) {
     },
     {
       id: "plan",
-      label: "My Plan",
+      label: FREE_ACCESS_MODE ? "Roadmap" : "My Plan",
       icon: Compass,
       href: "/pathways",
       isActive: isPlan,

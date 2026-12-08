@@ -18,6 +18,7 @@ import {
   TRACK_FLASHCARD_DECKS,
   type DynamicFlashcardDeck,
 } from "@/components/FlashcardEngine";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import type { Level, PricingTierKey } from "@/lib/config";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -235,7 +236,7 @@ export function GuidedRoadmapTimeline({
   };
 
   const renderWorkbookCard = (wb: RoadmapWorkbookSummary, badgeText: string) => {
-    const isItemUnlocked = bypassPaywall || wb.unlocked;
+    const isItemUnlocked = FREE_ACCESS_MODE || bypassPaywall || wb.unlocked;
     const isHoeren =
       wb.skill === "hoeren" ||
       Boolean(wb.audioUrl) ||

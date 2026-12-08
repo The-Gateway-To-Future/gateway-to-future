@@ -1053,7 +1053,7 @@ export const STUDENT_MILESTONES: readonly StudentMilestoneDefinition[] = [
     target: 1,
     unitLabel: "Dossier Step",
     ctaHref: "/pathways#dossier-checklist",
-    ctaLabel: "Open My Plan",
+    ctaLabel: "Open Roadmap",
     badgeCode: "DOS-01",
     evaluateCurrent: (m) => Math.min(1, m.verifiedDossierCount),
   },

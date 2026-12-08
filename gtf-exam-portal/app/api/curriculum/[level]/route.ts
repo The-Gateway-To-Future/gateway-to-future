@@ -1,3 +1,4 @@
+import { FREE_ACCESS_MODE, isFreeAccessEnabled } from "@/lib/access";
 import { NextResponse } from "next/server";
 import type { RoadmapWorkbookSummary } from "@/components/GuidedRoadmapTimeline";
 import type { DivisionId } from "@/lib/types";
@@ -46,7 +47,7 @@ export async function GET(
   const rawModule = (searchParams.get("module") || "").trim().slice(0, 40);
   const rawTopic = (searchParams.get("topic") || "").trim().slice(0, 120);
 
-  const isFreeLaunch = process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true";
+  const isFreeAccess = isFreeAccessEnabled();
   const email = auth.session.email;
   const uid = auth.session.uid;
 
@@ -58,10 +59,11 @@ export async function GET(
 
   const unlockedProductSlugs = mergedProducts
     .filter((p) => {
+      if (FREE_ACCESS_MODE) return true;
       const isAlwaysPaid = ALWAYS_PAID_PRODUCT_SLUGS.has(p.slug);
       return isAlwaysPaid
         ? paidSlugs.has(p.slug)
-        : isFreeLaunch || p.isFree || unlocked.has(p.slug);
+        : isFreeAccess || p.isFree || unlocked.has(p.slug);
     })
     .map((p) => p.slug);
 
@@ -83,16 +85,16 @@ export async function GET(
         : `/${wb.audioUrl}`
       : undefined,
     productSlug: wb.productSlug,
-    isFree: isFreeLaunch || wb.isFree,
+    isFree: isFreeAccess || wb.isFree,
     priceEur: 0,
-    priceInr: isFreeLaunch || wb.isFree ? 0 : 499,
+    priceInr: isFreeAccess || wb.isFree ? 0 : 499,
     pages: wb.pages,
     coverColor: wb.coverColor,
     topics: wb.topics,
     questionCount: wb.questions?.length || 0,
     // Omit full flashcard arrays on summary lists; only populate count marker if present
     flashcards: wb.flashcards && wb.flashcards.length > 0 ? [wb.flashcards[0]] : [],
-    unlocked: isFreeLaunch || wb.isFree || unlocked.has(wb.productSlug),
+    unlocked: isFreeAccess || wb.isFree || unlocked.has(wb.productSlug),
   }));
 
   const levelData = getSubdivisionsForLevel(rawLevel, workbookSummaries);

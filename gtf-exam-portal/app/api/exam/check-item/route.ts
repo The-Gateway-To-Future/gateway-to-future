@@ -1,6 +1,7 @@
+import { isFreeAccessEnabled } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { isLevel } from "@/lib/config";
-import { getVerifiedSession } from "@/lib/server/auth-session";
+import { requireVerifiedSession } from "@/lib/server/auth-session";
 import { getServerExamTest, getUnlockedProductSlugs } from "@/lib/server/catalog";
 import { checkRateLimit, rateLimitExceededResponse } from "@/lib/server/rate-limit";
 import type { Option, Question } from "@/lib/types";
@@ -25,8 +26,11 @@ function formatOptionLabel(options: Option[] | undefined, val: string | null): s
 }
 
 export async function POST(req: Request) {
-  const session = await getVerifiedSession(req);
-  const callerKey = session?.uid || session?.email || "guest-practice";
+  const auth = await requireVerifiedSession(req);
+  if (auth.response) return auth.response;
+
+  const session = auth.session;
+  const callerKey = session.uid || session.email;
 
   const rl = checkRateLimit(`exam-check-item:${callerKey}`, {
     limit: 240,
@@ -49,8 +53,8 @@ export async function POST(req: Request) {
   const test = getServerExamTest(level, testId);
 
   // Enforce same entitlement lock as /api/drive/fetch-test
-  const isFreeLaunch = process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true";
-  if (!isFreeLaunch && !test.isFree) {
+  const isFreeAccess = isFreeAccessEnabled();
+  if (!isFreeAccess && !test.isFree) {
     if (!session) {
       return NextResponse.json(
         { error: "Authentication required to verify answers for this pack." },

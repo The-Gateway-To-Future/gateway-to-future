@@ -15,6 +15,7 @@ import {
   Terminal,
   User,
 } from "lucide-react";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { BRAND, DIVISIONS, DIVISION_META } from "@/lib/config";
 import { useAuth } from "@/lib/auth-context";
 import { setActiveDivision } from "@/lib/client-storage";
@@ -250,7 +251,7 @@ export function Navbar({
 
           {isAuthenticated && (
             <>
-              {/* Dedicated My Plan / Roadmap Link */}
+              {/* Dedicated Roadmap Link */}
               <Link
                 href="/pathways"
                 className={`hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] transition shrink-0 ${
@@ -258,16 +259,20 @@ export function Navbar({
                     ? "border-slate-300 bg-slate-100 text-slate-900"
                     : "border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:border-slate-300"
                 }`}
-                title="View My Plan & Career Roadmap"
+                title={
+                  FREE_ACCESS_MODE
+                    ? "View Germany Study & Career Roadmap"
+                    : "View My Plan & Career Roadmap"
+                }
               >
                 <Compass className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                <span>My Plan</span>
+                <span>{FREE_ACCESS_MODE ? "Roadmap" : "My Plan"}</span>
               </Link>
             </>
           )}
 
-          {/* Dedicated Pricing Link (Web only — hidden in native Play/App Store Reader Mode) */}
-          {nativeReady && !isNative && (
+          {/* Dedicated Pricing Link (Web only — hidden when FREE_ACCESS_MODE is true or in native Reader Mode) */}
+          {!FREE_ACCESS_MODE && nativeReady && !isNative && (
             <Link
               href="/pricing"
               className={`hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] transition shrink-0 ${
@@ -281,8 +286,8 @@ export function Navbar({
             </Link>
           )}
 
-          {/* Gated Paid Consultation Booking Link (Web only) */}
-          {nativeReady && !isNative && (
+          {/* Gated Paid Consultation Booking Link (Web only — hidden when FREE_ACCESS_MODE is true) */}
+          {!FREE_ACCESS_MODE && nativeReady && !isNative && (
             <Link
               href="/pricing#consultation-booking"
               className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 sm:px-3 sm:py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 hover:text-slate-900 hover:border-slate-300 transition shrink-0"
@@ -305,7 +310,9 @@ export function Navbar({
               <Link
                 href="/profile"
                 className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-1.5 rounded-lg hover:opacity-85 transition focus:outline-none"
-                title="Open Profile & Subscription"
+                title={
+                  FREE_ACCESS_MODE ? "Open Student Profile" : "Open Profile & Subscription"
+                }
               >
                 <div className="flex h-7 w-7 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-slate-900 text-[11px] sm:text-[10px] font-bold text-white shrink-0">
                   {(user.fullName || user.userEmail || "S").charAt(0).toUpperCase()}

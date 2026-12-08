@@ -1,5 +1,6 @@
+import { isFreeAccessEnabled } from "@/lib/access";
 import { NextResponse } from "next/server";
-import { getVerifiedSession, requireVerifiedSession } from "@/lib/server/auth-session";
+import { requireVerifiedSession } from "@/lib/server/auth-session";
 import {
   getUnlockedProductSlugs,
   getWorkbookById,
@@ -21,9 +22,15 @@ export async function GET(
   req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const auth = await requireVerifiedSession(req);
+  if (auth.response) return auth.response;
+
   const { id } = await context.params;
-  const session = await getVerifiedSession(req);
-  const workbook = await getWorkbookForClient(id, session?.email || "");
+  const workbook = await getWorkbookForClient(
+    id,
+    auth.session.email,
+    auth.session.uid,
+  );
   if (!workbook) {
     return NextResponse.json({ error: "Workbook not found." }, { status: 404 });
   }
@@ -45,8 +52,8 @@ export async function POST(
   }
 
   // Enforce entitlement before revealing correct answers & explanations
-  const isFreeLaunch = process.env.NEXT_PUBLIC_FREE_LAUNCH_MODE === "true";
-  if (!isFreeLaunch && !wb.isFree) {
+  const isFreeAccess = isFreeAccessEnabled();
+  if (!isFreeAccess && !wb.isFree) {
     const unlocked = await getUnlockedProductSlugs(auth.session.email, auth.session.uid);
     if (!unlocked.has(wb.productSlug)) {
       return NextResponse.json(

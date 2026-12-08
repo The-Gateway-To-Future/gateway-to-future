@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
+import { FREE_ACCESS_MODE, hasFullStudentAccess } from "@/lib/access";
 import { useAuth } from "@/lib/auth-context";
 import { BRAND } from "@/lib/config";
 import { ensureFirebaseLocalPersistence, getFirebaseFirestore } from "@/lib/firebase";
@@ -451,9 +452,13 @@ export default function AusbildungOsPage() {
 
   const isAdminUser = isAdminClaim || user?.role === "admin";
   const isSignedInUser = Boolean(fbUid || isAuthenticated);
-  const showDevPreviewToggle = process.env.NODE_ENV === "development" || isAdminUser;
-  const hasRealPro =
-    isAdminUser || (isSignedInUser && (firestoreAusbildungPro || catalogHasPro));
+  const showDevPreviewToggle =
+    !FREE_ACCESS_MODE && (process.env.NODE_ENV === "development" || isAdminUser);
+  const hasRealPro = hasFullStudentAccess({
+    isSignedIn: isSignedInUser,
+    isAdmin: isAdminUser,
+    hasPaidEntitlement: firestoreAusbildungPro || catalogHasPro,
+  });
   const isProUnlocked =
     showDevPreviewToggle && devPreviewMode !== null ? devPreviewMode === "pro" : hasRealPro;
 

@@ -23,6 +23,7 @@ const DiagnosticSnapshotFlow = dynamic(
   () => import("@/components/DiagnosticSnapshotFlow").then((m) => m.DiagnosticSnapshotFlow),
   { ssr: false },
 );
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { useAuth } from "@/lib/auth-context";
 import { BRAND, LEVEL_META } from "@/lib/config";
 import {
@@ -194,11 +195,11 @@ export default function DashboardHubPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             <SubdivisionCard
-              indexLabel="MY PLAN · ROADMAP"
-              title="My Plan & Career Roadmap"
+              indexLabel={FREE_ACCESS_MODE ? "STUDY ROADMAP" : "MY PLAN · ROADMAP"}
+              title={FREE_ACCESS_MODE ? "Study & Career Roadmap" : "My Plan & Career Roadmap"}
               subtitle="Inspect each milestone from A1 Foundations through Studienkolleg, University Admission, and Berlin Hospital Settlement."
               href="/pathways"
-              ctaLabel="Open My Plan"
+              ctaLabel={FREE_ACCESS_MODE ? "Open Roadmap" : "Open My Plan"}
               theme="hub"
               imageUrl={HEADER_IMAGES.hub}
               badge="8 MILESTONES"
@@ -248,7 +249,7 @@ export default function DashboardHubPage() {
               Pflege
             </Link>
             <Link href="/pathways" className="text-slate-600 hover:text-slate-900 transition">
-              My Plan
+              {FREE_ACCESS_MODE ? "Roadmap" : "My Plan"}
             </Link>
           </div>
         </div>

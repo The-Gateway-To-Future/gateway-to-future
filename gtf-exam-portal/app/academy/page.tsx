@@ -4,6 +4,7 @@ import { BreadcrumbHeader, HEADER_IMAGES, resolveHeaderImage } from "@/component
 import { SubdivisionCard, type SubdivisionAccentTone } from "@/components/SubdivisionCard";
 import { BottomNavigationBar } from "@/components/BottomNavigationBar";
 import { PreferredLevelRedirect } from "@/components/CefrLevelSwitcher";
+import { FREE_ACCESS_MODE } from "@/lib/access";
 import { BRAND, CEFR_LEVELS, LEVEL_META, type CefrLevel } from "@/lib/config";
 
 const LEVEL_CARDS: {
@@ -125,7 +126,7 @@ export default function AcademyPage() {
               Pflege
             </Link>
             <Link href="/pathways" className="text-slate-600 hover:text-slate-900 transition">
-              My Plan
+              {FREE_ACCESS_MODE ? "Roadmap" : "My Plan"}
             </Link>
           </div>
         </div>
