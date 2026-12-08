@@ -180,8 +180,9 @@ export function StudentHubHeroSlider({
         >
           {/* Single-Row Top Utility Bar */}
           <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5 sm:pb-3">
-            <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-400 truncate">
-              STUDENT COMMAND HUB · {levelMeta.code} TRACK
+            <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
+              <span className="sm:hidden">COMMAND HUB · {levelMeta.code}</span>
+              <span className="hidden sm:inline">STUDENT COMMAND HUB · {levelMeta.code} TRACK</span>
             </p>
 
             <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/[0.12] px-2.5 sm:px-3 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-emerald-100 backdrop-blur-md shrink-0">

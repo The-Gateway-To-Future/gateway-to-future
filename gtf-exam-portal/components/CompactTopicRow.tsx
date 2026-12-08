@@ -275,11 +275,11 @@ export function CompactTopicRow({
     <Link
       href={safeHref}
       prefetch={true}
-      className="group relative z-20 flex items-center gap-3 px-3.5 sm:px-5 py-3.5 sm:py-4 min-h-[64px] transition-all duration-150 hover:bg-slate-50/90 active:bg-slate-100/90 active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
+      className="group relative z-20 flex items-start sm:items-center gap-3 px-3.5 sm:px-5 py-3.5 sm:py-4 min-h-[68px] transition-all duration-150 hover:bg-slate-50/90 active:bg-slate-100/90 active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
     >
       {/* Left: Sequential Lesson 1, Lesson 2, Lesson 3 Badge */}
       <div
-        className={`flex min-h-[40px] min-w-[78px] sm:min-w-[86px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 transition-colors ${badgeClasses}`}
+        className={`flex min-h-[40px] min-w-[72px] sm:min-w-[86px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-2 sm:px-2.5 py-1.5 transition-colors ${badgeClasses}`}
       >
         {isCompleted ? (
           <>
@@ -295,7 +295,7 @@ export function CompactTopicRow({
         )}
       </div>
 
-      {/* Center: Clear English + German Title + Plain English Explanation */}
+      {/* Center: Clear English + German Title + Plain English Explanation (+ Mobile Pills) */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 min-w-0">
           <h3 className="line-clamp-2 text-[13.5px] sm:text-sm font-semibold tracking-tight text-slate-900 leading-snug group-hover:text-slate-950">
@@ -305,22 +305,48 @@ export function CompactTopicRow({
         <p className="mt-0.5 line-clamp-2 text-[11.5px] sm:text-xs text-slate-600 leading-snug">
           {topic.subtitle}
         </p>
+
+        {/* Mobile Metadata Pills below title/subtitle so titles never get squeezed */}
+        <div className="mt-2 flex sm:hidden flex-wrap items-center gap-1.5">
+          {pill.hasAudioIcon && pill.label !== "Audio" && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-sky-200/90 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700"
+              title="Includes Studio Audio"
+            >
+              <Headphones className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              <span>Audio</span>
+            </span>
+          )}
+          <span
+            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-semibold tracking-tight ${getToneClasses(
+              pill.tone,
+            )}`}
+          >
+            {pill.hasAudioIcon && pill.label === "Audio" && (
+              <Headphones className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+            )}
+            {isCompleted && (
+              <CheckCircle2 className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{pill.label}</span>
+          </span>
+        </div>
       </div>
 
-      {/* Right: Compact Pill Badge(s) + Subtle Chevron */}
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+      {/* Right: Desktop Compact Pill Badge(s) + Subtle Chevron */}
+      <div className="flex shrink-0 items-center self-center gap-1.5 sm:gap-2">
         {pill.hasAudioIcon && pill.label !== "Audio" && (
           <span
-            className="inline-flex items-center gap-1 rounded-full border border-sky-200/90 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700"
+            className="hidden sm:inline-flex items-center gap-1 rounded-full border border-sky-200/90 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700"
             title="Includes Studio Audio"
           >
             <Headphones className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Audio</span>
+            <span>Audio</span>
           </span>
         )}
 
         <span
-          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] sm:text-[11px] font-semibold tracking-tight ${getToneClasses(
+          className={`hidden sm:inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight ${getToneClasses(
             pill.tone,
           )}`}
         >

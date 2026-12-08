@@ -58,7 +58,7 @@ export function BottomNavigationBar({}: BottomNavigationBarProps = {}) {
     },
     {
       id: "ausbildung-os",
-      label: "Ausbildung OS",
+      label: "Ausbildung",
       icon: ClipboardCheck,
       href: "/ausbildung-os",
       isActive: isAusbildungOs,

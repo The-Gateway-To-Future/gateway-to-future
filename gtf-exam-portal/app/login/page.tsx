@@ -427,7 +427,7 @@ function LoginScreenInner() {
       </header>
 
       {/* Focused Center Stage */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-12 sm:py-16">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-6 pt-10 pb-40 sm:pt-14 sm:pb-36">
         <div className="w-full max-w-[420px]">
           {unverifiedUser ? (
             <div className="rounded-2xl border border-white/10 bg-[#0D1017]/85 p-8 sm:p-10 backdrop-blur-2xl shadow-[0_30px_90px_rgba(0,0,0,0.65)] space-y-7">

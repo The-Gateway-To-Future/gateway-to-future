@@ -396,7 +396,7 @@ export function FocusQuestionStage({
               <button
                 type="button"
                 onClick={openSummaryOrFinish}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer"
               >
                 <Award className="h-3.5 w-3.5 text-emerald-600" />
                 <span>Summary</span>
@@ -405,7 +405,7 @@ export function FocusQuestionStage({
             <button
               type="button"
               onClick={() => setViewMode((m) => (m === "focus" ? "overview" : "focus"))}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
             >
               <LayoutGrid className="h-3.5 w-3.5 text-slate-500" />
               <span>{viewMode === "focus" ? "Overview" : "Focus Mode"}</span>
@@ -760,7 +760,7 @@ export function FocusQuestionStage({
             </div>
 
             {/* Question Prompt */}
-            <div className="text-base sm:text-lg font-bold tracking-tight leading-relaxed text-slate-950 german-reading overflow-x-auto">
+            <div className="text-base sm:text-lg font-bold tracking-tight leading-relaxed text-slate-950 german-reading overflow-x-auto overflow-y-hidden py-0.5">
               {enableMath ? <MathText text={activeQuestion.prompt} /> : activeQuestion.prompt}
             </div>
 
@@ -787,7 +787,7 @@ export function FocusQuestionStage({
                         <span className="inline-flex h-5 min-w-[3.1rem] shrink-0 items-center justify-center rounded-lg bg-indigo-100 px-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-800 mt-0.5">
                           Step {hIdx + 1}
                         </span>
-                        <div className="min-w-0 flex-1 font-medium leading-relaxed overflow-x-auto">
+                        <div className="min-w-0 flex-1 font-medium leading-relaxed overflow-x-auto overflow-y-hidden py-0.5">
                           {enableMath ? <MathText text={hintText} /> : hintText}
                         </div>
                       </div>
@@ -1006,7 +1006,7 @@ export function FocusQuestionStage({
                     <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-700">
                       WHY THE CORRECT ANSWER WORKS
                     </p>
-                    <div className="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed whitespace-pre-line overflow-x-auto">
+                    <div className="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed whitespace-pre-line overflow-x-auto overflow-y-hidden py-0.5">
                       {enableMath ? (
                         <MathText text={tutorBreakdown.whyCorrect} />
                       ) : (

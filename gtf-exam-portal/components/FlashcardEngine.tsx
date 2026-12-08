@@ -581,6 +581,14 @@ function FlashcardEngineInner({
     setIsFlipped((prev) => !prev);
   };
 
+  const handleCardSurfaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, a, input, select, textarea, [data-no-flip='true']")) {
+      return;
+    }
+    handleFlip();
+  };
+
   const handleNext = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setIsFlipped(false);
@@ -957,14 +965,14 @@ function FlashcardEngineInner({
       />
 
       {/* Header & Top Action Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-col gap-3.5">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span
               key="fc-badge-interactive"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-700"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-700"
             >
-              <Sparkles className="h-3 w-3 text-slate-600" />
+              <Sparkles className="h-3 w-3 text-slate-600 shrink-0" />
               <span>{`Trilingual Study Deck · ${allDeckCards.length} Unique Cards`}</span>
             </span>
             {validDynamicDecks.length > 0 && (
@@ -972,19 +980,19 @@ function FlashcardEngineInner({
                 key="fc-badge-dynamic"
                 className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600"
               >
-                <Layers className="h-3 w-3" />
+                <Layers className="h-3 w-3 shrink-0" />
                 <span>{`+${validDynamicDecks.length} Workbook Deck${validDynamicDecks.length > 1 ? "s" : ""}`}</span>
               </span>
             )}
           </div>
-          <h4 className="mt-2 text-lg sm:text-xl font-semibold tracking-tight text-slate-900 break-words hyphens-auto">
+          <h4 className="mt-2 text-lg sm:text-xl font-semibold tracking-tight text-slate-900 break-words">
             <span key={`fc-title-${activeOption?.id || "core"}`}>
               {activeOption?.title || title}
             </span>
           </h4>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Study Mode Toggle: Flip Cards vs Shuffled 4-Option Quiz (A–D) */}
           <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
             <button
@@ -993,7 +1001,7 @@ function FlashcardEngineInner({
                 e.stopPropagation();
                 setStudyMode("flip");
               }}
-              className={`relative z-20 cursor-pointer inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`relative z-20 cursor-pointer inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 studyMode === "flip"
                   ? "bg-slate-900 text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -1010,7 +1018,7 @@ function FlashcardEngineInner({
                 setHideMastered(false);
                 setIsFlipped(false);
               }}
-              className={`relative z-20 cursor-pointer inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`relative z-20 cursor-pointer inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 studyMode === "quiz"
                   ? "bg-[#0F4C81] text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -1031,7 +1039,7 @@ function FlashcardEngineInner({
                 setCurrentIndex(0);
                 setIsFlipped(false);
               }}
-              className={`relative z-20 cursor-pointer inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`relative z-20 cursor-pointer inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 hideMastered
                   ? "bg-slate-900 text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -1050,7 +1058,7 @@ function FlashcardEngineInner({
                 setCurrentIndex(0);
                 setIsFlipped(false);
               }}
-              className={`relative z-20 cursor-pointer inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`relative z-20 cursor-pointer inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 !hideMastered
                   ? "bg-slate-900 text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -1069,7 +1077,7 @@ function FlashcardEngineInner({
               e.stopPropagation();
               setShowEnglishOnFront((prev) => !prev);
             }}
-            className={`relative z-20 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`relative z-20 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
               showEnglishOnFront
                 ? "border-indigo-300 bg-indigo-50 text-indigo-900 shadow-2xs"
                 : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs"
@@ -1087,7 +1095,7 @@ function FlashcardEngineInner({
           <button
             type="button"
             onClick={handleShuffle}
-            className="relative z-20 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs cursor-pointer"
+            className="relative z-20 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs cursor-pointer"
             title="Fisher-Yates Smart Shuffle (no immediate repeats)"
           >
             <Shuffle className="h-3.5 w-3.5 text-slate-500" />
@@ -1421,15 +1429,7 @@ function FlashcardEngineInner({
               className="pointer-events-none absolute inset-x-4 bottom-0 h-6 rounded-3xl border border-slate-200/80 bg-slate-100/80 shadow-2xs"
             />
             <div
-              role="button"
-              tabIndex={0}
-              onClick={handleFlip}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleFlip();
-                }
-              }}
+              onClick={handleCardSurfaceClick}
               className={`relative z-10 cursor-pointer pointer-events-auto rounded-3xl border-2 p-5 sm:p-8 min-h-[340px] h-auto flex flex-col justify-between transition-all duration-300 select-none text-slate-900 ${
                 isFlipped
                   ? "border-indigo-300 ring-2 ring-indigo-500/15 bg-gradient-to-b from-indigo-50/40 via-white to-white shadow-[0_14px_34px_-16px_rgba(15,76,129,0.22),0_3px_0_0_#c7d2fe]"
@@ -1520,7 +1520,11 @@ function FlashcardEngineInner({
                         {/* Crystal-Clear Front English Meaning: Quick-Peek Button or Visible Pill */}
                         <div className="pt-1 flex justify-center pointer-events-auto">
                           {showEnglishOnFront || peekedCardId === currentCard.id ? (
-                            <div className="inline-flex max-w-xl flex-col items-center gap-1 rounded-2xl border border-indigo-200 bg-indigo-50/90 px-4 py-2.5 text-center shadow-2xs">
+                            <div
+                              data-no-flip="true"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex max-w-xl flex-col items-center gap-1 rounded-2xl border border-indigo-200 bg-indigo-50/90 px-4 py-2.5 text-center shadow-2xs cursor-default"
+                            >
                               <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-700">
                                 ENGLISH MEANING
                               </span>
@@ -1535,7 +1539,7 @@ function FlashcardEngineInner({
                                 e.stopPropagation();
                                 setPeekedCardId(currentCard.id);
                               }}
-                              className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/75 px-3.5 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition shadow-2xs"
+                              className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/75 px-4 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition shadow-2xs"
                             >
                               <Eye className="h-3.5 w-3.5" />
                               <span>Peek English Meaning</span>
@@ -1732,7 +1736,7 @@ function FlashcardEngineInner({
               <button
                 type="button"
                 onClick={handlePrev}
-                className="relative z-50 cursor-pointer pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs"
+                className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs"
               >
                 <ChevronLeft className="h-4 w-4" />
                 <span>Previous</span>
@@ -1741,7 +1745,7 @@ function FlashcardEngineInner({
               <button
                 type="button"
                 onClick={handleFlip}
-                className="relative z-50 cursor-pointer pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs"
+                className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition shadow-xs"
               >
                 <RotateCw
                   className={`h-3.5 w-3.5 transition-transform duration-300 ${
@@ -1756,7 +1760,7 @@ function FlashcardEngineInner({
               <button
                 type="button"
                 onClick={handleToggleMastered}
-                className={`relative z-50 cursor-pointer pointer-events-auto inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition shadow-xs ${
+                className={`relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition shadow-xs ${
                   isMastered
                     ? "border border-emerald-300 bg-emerald-50 text-emerald-700"
                     : "border border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
@@ -1771,7 +1775,7 @@ function FlashcardEngineInner({
               <button
                 type="button"
                 onClick={handleNext}
-                className="relative z-50 cursor-pointer pointer-events-auto inline-flex items-center gap-1.5 rounded-xl bg-slate-900 text-white px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] hover:bg-slate-800 transition shadow-sm"
+                className="relative z-50 cursor-pointer pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 text-white px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] hover:bg-slate-800 transition shadow-sm"
               >
                 <span>Next</span>
                 <ChevronRight className="h-4 w-4 text-white" />

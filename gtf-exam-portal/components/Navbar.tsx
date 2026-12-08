@@ -147,19 +147,19 @@ export function Navbar({
         {/* Brand Logo & Compact Tagline */}
         <Link
           href={isAuthenticated ? "/dashboard" : "/"}
-          className="flex items-center gap-2.5 group focus:outline-none select-none min-w-0"
+          className="flex items-center gap-2.5 group focus:outline-none select-none shrink-0"
         >
           <img
             src="/gtf-logo.jpg"
             alt="Gateway to Future"
             className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg border border-slate-200 object-cover shrink-0 transition duration-300 group-hover:border-slate-300"
           />
-          <div className="flex flex-col min-w-0">
-            <span className="text-xs sm:text-sm font-bold tracking-[0.14em] uppercase text-slate-900 truncate">
+          <div className="flex flex-col shrink-0">
+            <span className="text-xs sm:text-sm font-bold tracking-[0.12em] uppercase text-slate-900 whitespace-nowrap">
               <span className="sm:hidden">GTF</span>
               <span className="hidden sm:inline">GATEWAY TO FUTURE</span>
             </span>
-            <span className="text-[10px] tracking-[0.18em] uppercase text-slate-500 hidden lg:block truncate">
+            <span className="text-[10px] tracking-[0.16em] uppercase text-slate-500 hidden xl:block whitespace-nowrap">
               {BRAND.tagline}
             </span>
           </div>

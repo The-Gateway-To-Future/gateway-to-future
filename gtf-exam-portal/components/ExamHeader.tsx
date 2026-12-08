@@ -416,7 +416,7 @@ export function ExamHeader({
             <button
               type="button"
               onClick={handleExitClick}
-              className="relative z-10 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition shadow-xs shrink-0 cursor-pointer"
+              className="relative z-10 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition shadow-xs shrink-0 cursor-pointer"
               title="Leave exam room and return to dashboard"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -451,7 +451,7 @@ export function ExamHeader({
               <button
                 type="button"
                 onClick={() => handleToggleMode("practice")}
-                className={`rounded-lg px-2 sm:px-2.5 py-1 transition cursor-pointer ${
+                className={`inline-flex min-h-[38px] items-center rounded-lg px-2.5 sm:px-3 py-1.5 transition cursor-pointer ${
                   !isExamMode
                     ? "bg-white text-slate-900 shadow-2xs"
                     : "text-slate-500 hover:text-slate-900"
@@ -464,7 +464,7 @@ export function ExamHeader({
               <button
                 type="button"
                 onClick={() => handleToggleMode("exam")}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1 transition cursor-pointer ${
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 transition cursor-pointer ${
                   isExamMode
                     ? "bg-rose-600 text-white shadow-2xs"
                     : "text-slate-600 hover:text-slate-900"
@@ -547,44 +547,50 @@ export function ExamHeader({
 
         {/* Single-Row Section Tabs + Compact Modelltest Switcher */}
         <div className="mx-auto max-w-7xl px-3 sm:px-6 border-t border-slate-100 flex items-center justify-between gap-2">
-          <nav className="flex flex-1 items-center gap-1.5 overflow-x-auto py-1.5 no-scrollbar min-w-0">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = item.key === activeSection;
+          <div className="relative flex-1 min-w-0">
+            <nav className="flex items-center gap-1.5 overflow-x-auto py-1.5 pr-6 sm:pr-0 no-scrollbar">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = item.key === activeSection;
 
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  className={`relative z-10 flex items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs transition-all duration-200 cursor-pointer ${
-                    active
-                      ? isExamMode
-                        ? "bg-rose-600 text-white font-semibold shadow-xs"
-                        : "bg-slate-900 text-white font-semibold shadow-xs"
-                      : "border border-slate-200 bg-white text-slate-600 font-medium hover:text-slate-900 hover:bg-slate-50 shadow-xs"
-                  }`}
-                >
-                  <Icon
-                    className={`h-3.5 w-3.5 shrink-0 ${
-                      active ? "text-white" : "text-slate-400"
-                    }`}
-                  />
-                  <span>
-                    {item.num}. {item.label}
-                  </span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
+                return (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    className={`relative z-10 flex items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs transition-all duration-200 cursor-pointer shrink-0 ${
                       active
-                        ? "bg-white/20 text-white"
-                        : "bg-slate-100 text-slate-500"
+                        ? isExamMode
+                          ? "bg-rose-600 text-white font-semibold shadow-xs"
+                          : "bg-slate-900 text-white font-semibold shadow-xs"
+                        : "border border-slate-200 bg-white text-slate-600 font-medium hover:text-slate-900 hover:bg-slate-50 shadow-xs"
                     }`}
                   >
-                    {item.sub}
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
+                    <Icon
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        active ? "text-white" : "text-slate-400"
+                      }`}
+                    />
+                    <span>
+                      {item.num}. {item.label}
+                    </span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
+                        active
+                          ? "bg-white/20 text-white"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {item.sub}
+                    </span>
+                  </Link>
+                );
+              })}
+            </nav>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-white via-white/85 to-transparent sm:hidden"
+            />
+          </div>
 
           {hasMultipleSets && (
             <div className="flex items-center gap-2 my-1.5 shrink-0 max-w-full">
